@@ -5,7 +5,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Check, ChevronDown, ChevronUp, Clock, Minus, Plane, Plus, ShieldCheck, ShoppingBag, TrainFront, Utensils, X, Footprints, ArrowUpDown, CornerUpLeft, CornerUpRight, PartyPopper, RotateCcw, MapPin } from 'lucide-react'
 import MapView from '../MapView'
-import { checkpoints, gates, places, starts, WALK, zoneOf, type Place } from '../model'
+import { checkpoints, gates, places, starts, terminalOf, WALK, zoneOf, type Place } from '../model'
 import { dijkstra, nodeOf, pathTo, pathLength, type Pt } from '../router'
 import { details } from '../details'
 import { placeLabel } from '../ui'
@@ -69,7 +69,7 @@ const UI = {
   rideMin: tx('{n} min de trajet', '{n} min ride', '{n} min di viaggio'),
   addFood: tx('Ajouter un arrêt manger', 'Add a food stop', 'Aggiungi una sosta cibo'),
   addShop: tx('Ajouter un arrêt shopping', 'Add a shopping stop', 'Aggiungi una sosta shopping'),
-  pickHint: tx('Classés par détour. « Après la sûreté » = plus près de la porte {g} (conseillé quand c’est serré). Le temps sur place est réglable ensuite.', 'Sorted by detour. “After security” = closer to gate {g} (best when time is short). You can adjust the time there afterwards.', 'Ordinati per deviazione. “Dopo i controlli” = più vicino al gate {g} (meglio se hai poco tempo). Il tempo sul posto si può regolare dopo.'),
+  pickHint: tx('Uniquement les lieux accessibles pour ton vol. Classés par détour. « Après la sûreté » = plus près de la porte {g} (conseillé quand c’est serré). Le temps sur place est réglable ensuite.', 'Only places you can reach for your flight. Sorted by detour. “After security” = closer to gate {g} (best when time is short). You can adjust the time there afterwards.', 'Solo i posti raggiungibili per il tuo volo. Ordinati per deviazione. “Dopo i controlli” = più vicino al gate {g} (meglio se hai poco tempo). Il tempo sul posto si può regolare dopo.'),
   after: tx('Après la sûreté (près de la porte)', 'After security (near the gate)', 'Dopo i controlli (vicino al gate)'),
   before: tx('Avant la sûreté', 'Before security', 'Prima dei controlli'),
   afterShort: tx('après la sûreté', 'after security', 'dopo i controlli'),
@@ -173,7 +173,6 @@ function GuideTrip({ trip }: { trip: Trip }) {
   useEffect(() => { const id = setInterval(() => tick((n) => n + 1), 20000); return () => clearInterval(id) }, [])
   const [picker, setPicker] = useState<null | 'food' | 'shop'>(null)
   const [open, setOpen] = useState<number | null>(null)
-  const [showAll, setShowAll] = useState(false)
 
   const gate = gates.find((g) => g.name === trip.gate)!
   const start = starts.find((x) => x.id === trip.start)!.pt
@@ -240,11 +239,21 @@ function GuideTrip({ trip }: { trip: Trip }) {
   const options = useMemo(() => {
     const fStart = dijkstra(nodeOf(start)), fSec = dijkstra(nodeOf(secPt)), fGate = dijkstra(nodeOf(gate))
     const base = { pub: fStart.dist[nodeOf(secPt)], air: fSec.dist[nodeOf(gate)] }
+    // Only what this traveller can really reach:
+    // - after security: the airside area behind *his* checkpoint (same terminal, nearer to his checkpoint than to any other);
+    // - before security: places in the terminals his walk from the metro goes through, with a short detour.
+    const own = checkpoints.find((c) => c.x === secPt.x && c.y === secPt.y && c.l === secPt.l)
+    const behindOwn = (p: Place) => {
+      if (p.terminal !== trip.terminal || !own) return false
+      const d = (c: Pt) => Math.hypot(c.x - p.x, c.y - p.y)
+      return checkpoints.every((c) => c === own || d(own) <= d(c))
+    }
+    const onPath = new Set(legPath(start, secPt).map((q) => terminalOf(q.x, q.y)))
     return places.filter((p) => (p.kind === 'restaurant' || p.kind === 'shop') && p.name).map((p) => {
       const n = nodeOf(p), air = zoneOf(p) === 'airside'
       const extra = air ? fSec.dist[n] + fGate.dist[n] - base.air : fStart.dist[n] + fSec.dist[n] - base.pub
       return { p, air, detour: Math.max(0, Math.round(extra / WALK / 60)), d: details(p) }
-    }).filter((o) => isFinite(o.detour) && o.detour <= 25).sort((a, b) => a.detour - b.detour)
+    }).filter((o) => isFinite(o.detour) && (o.air ? behindOwn(o.p) : onPath.has(o.p.terminal as ReturnType<typeof terminalOf>) && o.detour <= 8)).sort((a, b) => a.detour - b.detour)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [trip.code, secPt.x, secPt.y])
 
@@ -337,7 +346,7 @@ function GuideTrip({ trip }: { trip: Trip }) {
             <p className="hint">{T('pickHint', { g: trip.gate })}</p>
             {(['air', 'pub'] as const).map((side) => {
               const list = options.filter((o) => (picker === 'food' ? o.p.kind === 'restaurant' : o.p.kind === 'shop') && (side === 'air') === o.air)
-              const shown = showAll ? list : list.slice(0, 8)
+              const shown = list
               return list.length ? (
                 <div key={side}>
                   <h4>{side === 'air' ? T('after') : T('before')}</h4>
@@ -359,7 +368,6 @@ function GuideTrip({ trip }: { trip: Trip }) {
                 </div>
               ) : null
             })}
-            {!showAll && <button className="g-more" onClick={() => setShowAll(true)}>{T('more')}</button>}
           </div>
         )}
       </section>
