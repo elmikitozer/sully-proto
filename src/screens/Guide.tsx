@@ -1,15 +1,20 @@
 // "Parcours du jour": a full, hand-held trip for one real flight, shared by link.
 // Works without geolocation: every step is written out like a GPS and shown on the map,
 // and the traveller taps to confirm each step, up to "I've arrived at the gate".
+// Languages: French, English, Italian.
 import { useEffect, useMemo, useState } from 'react'
 import { Check, ChevronDown, ChevronUp, Clock, Minus, Plane, Plus, ShieldCheck, ShoppingBag, TrainFront, Utensils, X, Footprints, ArrowUpDown, CornerUpLeft, CornerUpRight, PartyPopper, RotateCcw, MapPin } from 'lucide-react'
 import MapView from '../MapView'
-import { checkpoints, gates, places, starts, WALK, zoneOf, type Lang, type Place } from '../model'
+import { checkpoints, gates, places, starts, WALK, zoneOf, type Place } from '../model'
 import { dijkstra, nodeOf, pathTo, pathLength, type Pt } from '../router'
 import { details } from '../details'
 import { placeLabel } from '../ui'
 import { walkSteps, type Step } from '../App'
 import { load, save } from '../storage'
+
+type GL = 'fr' | 'en' | 'it'
+type Tx = Record<GL, string>
+const tx = (fr: string, en: string, it: string): Tx => ({ fr, en, it })
 
 // ---------------------------------------------------------------------------
 // Real flights shared with friends. Times are Paris local time.
@@ -17,32 +22,121 @@ interface Trip {
   code: string; airline: string; to: string; dep: string; gate: string; terminal: string
   board: string; close: string; schengen: boolean
   /** How to get to Orly: lines written step by step, arriving at `start`. */
-  transit: { title: string; lines: string[]; min: number }
+  transit: { title: string; via: Tx; lines: Tx[]; min: number }
   start: string
-  bagDropClose: string
 }
 const TRIPS: Record<string, Trip> = {
   U24953: {
-    code: 'U2 4953', airline: 'easyJet', to: 'Milan Linate (LIN)', dep: '13:25', gate: 'B22', terminal: 'Orly 1',
-    board: '12:45', close: '12:55', schengen: true, start: 'm14', bagDropClose: '12:45',
+    code: 'U2 4953', airline: 'easyJet', to: 'Milano Linate (LIN)', dep: '13:25', gate: 'B22', terminal: 'Orly 1',
+    board: '12:45', close: '12:55', schengen: true, start: 'm14',
     transit: {
       title: 'Filles du Calvaire → Aéroport d’Orly',
+      via: tx('Métro 8 puis métro 14', 'Metro line 8, then line 14', 'Metro linea 8, poi linea 14'),
       min: 45,
       lines: [
-        'À Filles du Calvaire, prends la ligne 8 direction Balard.',
-        'Descends à Madeleine (7 arrêts, environ 12 min).',
-        'Suis les panneaux ligne 14 dans les couloirs (environ 4 min).',
-        'Prends la ligne 14 direction Aéroport d’Orly (environ 25 min). C’est le terminus, tu ne peux pas le rater.',
-        'Un ticket métro normal ne suffit pas : il faut un ticket « Paris Région » ou un passe Navigo. Achète-le à Filles du Calvaire avant de passer les portiques.',
-        'En sortant du métro, tu es sous Orly 3 (niveau 0). Confirme ici quand tu y es.',
+        tx('À Filles du Calvaire, prends la ligne 8 direction Balard.', 'At Filles du Calvaire, take metro line 8 towards Balard.', 'A Filles du Calvaire prendi la metro linea 8 direzione Balard.'),
+        tx('Descends à Madeleine (7 arrêts, environ 12 min).', 'Get off at Madeleine (7 stops, about 12 min).', 'Scendi a Madeleine (7 fermate, circa 12 min).'),
+        tx('Suis les panneaux ligne 14 dans les couloirs (environ 4 min).', 'Follow the line 14 signs through the corridors (about 4 min).', 'Segui i cartelli della linea 14 nei corridoi (circa 4 min).'),
+        tx('Prends la ligne 14 direction Aéroport d’Orly (environ 25 min). C’est le terminus.', 'Take line 14 towards Aéroport d’Orly (about 25 min). It is the last stop.', 'Prendi la linea 14 direzione Aéroport d’Orly (circa 25 min). È il capolinea.'),
+        tx('Un ticket métro normal ne suffit pas pour Orly : il faut un ticket « Paris Région » ou un passe Navigo. Achète-le avant de passer les portiques.', 'A normal metro ticket is NOT valid to Orly: buy a “Paris Région” ticket (or use a Navigo pass) before the gates.', 'Il biglietto normale della metro NON vale per Orly: compra un biglietto “Paris Région” (o usa il pass Navigo) prima dei tornelli.'),
+        tx('En sortant du métro, tu es sous Orly 3 (niveau 0). Confirme ici quand tu y es.', 'When you leave the metro you are under Orly 3 (level 0). Confirm here when you are there.', 'Uscito dalla metro sei sotto Orly 3 (livello 0). Conferma qui quando ci sei.'),
       ],
     },
   },
 }
 
 // ---------------------------------------------------------------------------
+const UI = {
+  notFound: tx('Vol introuvable', 'Flight not found', 'Volo non trovato'),
+  gate: tx('Porte', 'Gate', 'Gate'),
+  dep: tx('Départ', 'Departure', 'Partenza'),
+  board: tx('Embarquement', 'Boarding', 'Imbarco'),
+  close: tx('Porte fermée', 'Gate closes', 'Chiusura gate'),
+  ok: tx('Arrivée estimée à la porte {a}, marge {n} min avant la fermeture.', 'Estimated arrival at the gate {a}, {n} min before it closes.', 'Arrivo stimato al gate {a}, {n} min prima della chiusura.'),
+  late: tx('Arrivée estimée {a} : {n} min de retard sur la fermeture. Supprime les arrêts et dépêche-toi !', 'Estimated arrival {a}: {n} min after the gate closes. Remove stops and hurry!', 'Arrivo stimato {a}: {n} min dopo la chiusura. Togli le soste e sbrigati!'),
+  stepN: tx('Étape {i} sur {n}', 'Step {i} of {n}', 'Tappa {i} di {n}'),
+  lvl: tx('niv. {l}', 'lvl {l}', 'liv. {l}'),
+  level: tx('niveau', 'level', 'livello'),
+  cArrived: tx('Je suis enfin arrivé à la porte {g}', 'I’ve finally arrived at gate {g}', 'Sono finalmente arrivato al gate {g}'),
+  cOrly: tx('Je suis arrivé à Orly', 'I’m at Orly', 'Sono arrivato a Orly'),
+  cSec: tx('J’ai passé la sûreté', 'I’m through security', 'Ho passato i controlli'),
+  cNext: tx('C’est fait, étape suivante', 'Done, next step', 'Fatto, tappa successiva'),
+  prev: tx('Revenir à l’étape précédente', 'Back to the previous step', 'Torna alla tappa precedente'),
+  all: tx('Tout le parcours', 'The whole route', 'Tutto il percorso'),
+  done: tx('fait', 'done', 'fatto'),
+  onSite: tx('{n} min sur place', '{n} min there', '{n} min sul posto'),
+  walkMin: tx('{n} min à pied', '{n} min walk', '{n} min a piedi'),
+  rideMin: tx('{n} min de trajet', '{n} min ride', '{n} min di viaggio'),
+  addFood: tx('Ajouter un arrêt manger', 'Add a food stop', 'Aggiungi una sosta cibo'),
+  addShop: tx('Ajouter un arrêt shopping', 'Add a shopping stop', 'Aggiungi una sosta shopping'),
+  pickHint: tx('Classés par détour. « Après la sûreté » = plus près de la porte {g} (conseillé quand c’est serré). Le temps sur place est réglable ensuite.', 'Sorted by detour. “After security” = closer to gate {g} (best when time is short). You can adjust the time there afterwards.', 'Ordinati per deviazione. “Dopo i controlli” = più vicino al gate {g} (meglio se hai poco tempo). Il tempo sul posto si può regolare dopo.'),
+  after: tx('Après la sûreté (près de la porte)', 'After security (near the gate)', 'Dopo i controlli (vicino al gate)'),
+  before: tx('Avant la sûreté', 'Before security', 'Prima dei controlli'),
+  afterShort: tx('après la sûreté', 'after security', 'dopo i controlli'),
+  beforeShort: tx('avant la sûreté', 'before security', 'prima dei controlli'),
+  onWay: tx('sur le chemin', 'on the way', 'sulla strada'),
+  detour: tx('+{n} min de détour', '+{n} min detour', '+{n} min di deviazione'),
+  more: tx('Voir plus d’options (autres terminaux)', 'Show more options (other terminals)', 'Mostra altre opzioni (altri terminal)'),
+  stuck: tx('Si ça coince', 'If something goes wrong', 'Se qualcosa va storto'),
+  stuck1: tx('Perdu ? Les agents de l’aéroport et les points « Information » t’orientent. Dis « porte {g}, Orly 1 ».', 'Lost? Airport staff and “Information” desks will help. Say “gate {g}, Orly 1”.', 'Perso? Il personale dell’aeroporto e i punti “Information” ti aiutano. Di’ “gate {g}, Orly 1”.'),
+  stuck2: tx('Pas de réseau ou plus de batterie ? Fais une capture d’écran de cette page maintenant.', 'No signal or low battery? Take a screenshot of this page now.', 'Niente rete o batteria scarica? Fai ora uno screenshot di questa pagina.'),
+  stuck3: tx('Suis les panneaux « Toutes portes / All gates » pour aller à la sûreté.', 'Follow the “Toutes portes / All gates” signs to reach security.', 'Segui i cartelli “Toutes portes / All gates” per arrivare ai controlli.'),
+  stuck4: tx('En retard ? Va directement à la porte, ne t’arrête nulle part.', 'Running late? Go straight to the gate, no stops.', 'In ritardo? Vai dritto al gate, senza soste.'),
+  note: tx('Prototype Sully. Plan et boutiques : plan officiel parisaeroport.fr. Horaires des boutiques non vérifiés. Temps estimés. Vérifie toujours la porte sur les écrans.', 'Sully prototype. Map and shops: official parisaeroport.fr plan. Shop opening hours not checked. Times are estimates. Always check the gate on the screens.', 'Prototipo Sully. Mappa e negozi: piano ufficiale parisaeroport.fr. Orari dei negozi non verificati. Tempi stimati. Controlla sempre il gate sugli schermi.'),
+  restart: tx('Recommencer', 'Start over', 'Ricomincia'),
+  restartQ: tx('Effacer ta progression ?', 'Erase your progress?', 'Cancellare i progressi?'),
+  secTitle: tx('Contrôle de sûreté {n}', 'Security check {n}', 'Controllo di sicurezza {n}'),
+  sec1: tx('Présente ta carte d’embarquement (appli easyJet) et ta carte d’identité ou ton passeport.', 'Show your boarding pass (easyJet app) and your ID card or passport.', 'Mostra la carta d’imbarco (app easyJet) e la carta d’identità o il passaporto.'),
+  sec2: tx('Sors les liquides (100 ml max chacun, dans un sachet transparent) et l’ordinateur du sac.', 'Take out liquids (100 ml max each, in a clear bag) and your laptop.', 'Tira fuori i liquidi (max 100 ml ciascuno, in una busta trasparente) e il portatile.'),
+  sec3: tx('Enlève ceinture, manteau, montre et vide tes poches dans le bac.', 'Remove belt, coat, watch and empty your pockets into the tray.', 'Togli cintura, cappotto, orologio e svuota le tasche nella vaschetta.'),
+  sec4: tx('Vol vers l’Italie = espace Schengen : pas de contrôle des passeports après la sûreté.', 'Flight to Italy = Schengen area: no passport control after security.', 'Volo per l’Italia = area Schengen: nessun controllo passaporti dopo la sicurezza.'),
+  gate1: tx('Embarquement vers {b}, porte fermée vers {c}. Vérifie le numéro de porte sur les écrans, il peut changer.', 'Boarding around {b}, gate closes around {c}. Check the gate number on the screens, it can change.', 'Imbarco verso le {b}, chiusura gate verso le {c}. Controlla il numero del gate sugli schermi, può cambiare.'),
+  gate2: tx('Garde la carte d’embarquement et la pièce d’identité à la main.', 'Keep your boarding pass and ID in your hand.', 'Tieni in mano carta d’imbarco e documento.'),
+  arriveAt: tx('Arrivée à Orly vers {a}', 'Arrive at Orly around {a}', 'Arrivo a Orly verso le {a}'),
+  walkArrive: tx('{n} min à pied · arrivée vers {a}', '{n} min walk · arrive around {a}', '{n} min a piedi · arrivo verso le {a}'),
+  leave: tx(' · repars vers {a}', ' · leave around {a}', ' · riparti verso le {a}'),
+  youAre: tx('Tu y es :', 'You’re there:', 'Ci sei:'),
+  secWait: tx('Attente prévue à la sûreté', 'Expected security wait', 'Attesa prevista ai controlli'),
+  stayTime: tx('Temps prévu sur place', 'Planned time there', 'Tempo previsto sul posto'),
+  remove: tx('Retirer', 'Remove', 'Rimuovi'),
+  toSec: tx('le contrôle de sûreté', 'security', 'i controlli di sicurezza'),
+  toGate: tx('la porte {g}', 'gate {g}', 'il gate {g}'),
+  doneTitle: tx('Bien arrivé à la porte {g} !', 'You made it to gate {g}!', 'Sei arrivato al gate {g}!'),
+  doneAt: tx('Arrivé à {a}. Embarquement vers {b}, porte fermée vers {c}.', 'Arrived at {a}. Boarding around {b}, gate closes around {c}.', 'Arrivato alle {a}. Imbarco verso le {b}, chiusura gate verso le {c}.'),
+  bon: tx('Bon vol vers {t} ✈️', 'Have a good flight to {t} ✈️', 'Buon volo per {t} ✈️'),
+  beforeBoard: tx('Avant d’embarquer', 'Before boarding', 'Prima dell’imbarco'),
+  bb1: tx('Carte d’embarquement ouverte dans l’appli easyJet.', 'Boarding pass open in the easyJet app.', 'Carta d’imbarco aperta nell’app easyJet.'),
+  bb2: tx('Carte d’identité ou passeport à la main.', 'ID card or passport in hand.', 'Carta d’identità o passaporto in mano.'),
+  bb3: tx('Un seul petit sac sous le siège si tu n’as pas payé de bagage cabine.', 'Only one small under-seat bag unless you paid for a cabin bag.', 'Solo una borsa piccola sotto il sedile se non hai pagato il bagaglio a mano.'),
+  bb4: tx('Écoute les annonces : easyJet appelle souvent par groupes.', 'Listen to the announcements: easyJet often boards by groups.', 'Ascolta gli annunci: easyJet spesso imbarca per gruppi.'),
+  restartTrip: tx('Recommencer le parcours', 'Restart the route', 'Ricomincia il percorso'),
+} satisfies Record<string, Tx>
+
+const fill = (s: string, v: Record<string, string | number> = {}) => s.replace(/\{(\w+)\}/g, (_, k) => String(v[k] ?? ''))
+
+// Italian for the turn-by-turn lines (built in English by the shared router, then translated).
+const IT_GPS: [RegExp, string][] = [
+  [/Walk (\d+) m/g, 'Cammina per $1 m'], [/, then walk (\d+) m/g, ', poi cammina per $1 m'], [/\btowards\b/g, 'verso'],
+  [/Turn left/g, 'Gira a sinistra'], [/Turn right/g, 'Gira a destra'], [/Bear left/g, 'Tieni la sinistra'], [/Bear right/g, 'Tieni la destra'],
+  [/Take the lift or escalator to level/g, 'Prendi l’ascensore o la scala mobile fino al livello'], [/landmark:/g, 'riferimento:'],
+  [/Information desk/g, 'Punto informazioni'], [/Information kiosk/g, 'Totem informazioni'], [/Toilets/g, 'Bagni'], [/Security check/g, 'Controllo di sicurezza'],
+  [/Food & drinks/g, 'Ristorazione'], [/\bShop\b/g, 'Negozio'], [/Check-in/g, 'Check-in'],
+]
+const itGps = (s: string) => IT_GPS.reduce((a, [r, w]) => a.replace(r, w), s)
+const gpsOf = (path: Pt[], target: string, lang: GL): Step[] =>
+  walkSteps(path, target, 0, lang === 'fr' ? 'fr' : 'en').map((g) => (lang === 'it' ? { ...g, text: itGps(g.text), sub: g.sub && itGps(g.sub) } : g))
+// Shop / food types in Italian (the shared data has French and English).
+const IT_TYPE: Record<string, string> = {
+  'Coffee shop': 'Caffetteria', Bakery: 'Panetteria', 'Fast food': 'Fast food', Restaurant: 'Ristorante', 'Food & drinks': 'Ristorazione',
+  'News, books & tech': 'Giornali, libri, tecnologia', 'Fashion & accessories': 'Moda e accessori', 'Duty free': 'Duty free', 'Fine food': 'Gastronomia',
+  'Convenience store': 'Minimarket', Pharmacy: 'Farmacia', 'Currency exchange': 'Cambio valuta', Beauty: 'Bellezza', 'Watches & jewellery': 'Orologi e gioielli', Shop: 'Negozio',
+}
+const typeOf = (p: Place, lang: GL) => { const s = details(p).subtitle; return lang === 'it' ? IT_TYPE[s.en] ?? s.en : s[lang] }
+const labelOf = (p: Place, lang: GL) => { const l = placeLabel(p, lang === 'fr' ? 'fr' : 'en'); return lang === 'it' ? itGps(l) : l }
+
+// ---------------------------------------------------------------------------
 const toMin = (hhmm: string) => { const [h, m] = hhmm.split(':').map(Number); return h * 60 + m }
-const hm = (m: number) => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}h${String(Math.round(m) % 60).padStart(2, '0')}`
+const hm = (m: number) => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(Math.round(m) % 60).padStart(2, '0')}`
 // Paris time, whatever the phone's time zone.
 const parisMin = (ms: number) => { const [h, m] = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', hour: '2-digit', minute: '2-digit', hour12: false }).format(ms).split(':').map(Number); return h * 60 + m }
 const nowMin = () => parisMin(Date.now())
@@ -52,23 +146,26 @@ const walkMinOf = (path: Pt[]) => {
 }
 const legPath = (a: Pt, b: Pt) => pathTo(dijkstra(nodeOf(a)), nodeOf(b))
 
-interface Saved { stops: { pid: number; min: number }[]; bag: boolean; done: number; arrivedAt?: number; secMin: number }
-const DEFAULT: Saved = { stops: [], bag: false, done: 0, secMin: 15 }
+interface Saved { stops: { pid: number; min: number }[]; done: number; arrivedAt?: number; secMin: number }
+const DEFAULT: Saved = { stops: [], done: 0, secMin: 15 }
 
-type GStepKind = 'transit' | 'walk' | 'checkin' | 'security' | 'stop' | 'gate'
+type GStepKind = 'transit' | 'security' | 'stop' | 'gate'
 interface GStep { kind: GStepKind; title: string; where?: string; path: Pt[]; walk: number; stay: number; stayEditable?: 'stop' | 'security'; stopIdx?: number; gps: Step[]; extra?: string[]; target?: Pt }
 
-const ICONS: Record<GStepKind, typeof Plane> = { transit: TrainFront, walk: Footprints, checkin: ShoppingBag, security: ShieldCheck, stop: Utensils, gate: Plane }
+const ICONS: Record<GStepKind, typeof Plane> = { transit: TrainFront, security: ShieldCheck, stop: Utensils, gate: Plane }
 const GPS_ICON = { walk: Footprints, left: CornerUpLeft, right: CornerUpRight, lift: ArrowUpDown, security: ShieldCheck, stop: Utensils, gate: Plane }
 
 export default function Guide({ code }: { code: string }) {
   const trip = TRIPS[code.replace(/\s+/g, '').toUpperCase()]
-  if (!trip) return <main className="guide"><div className="g-card"><h2>Vol introuvable</h2><p className="muted">Ce lien ne correspond à aucun parcours préparé.</p></div></main>
+  if (!trip) return <main className="guide"><div className="g-card"><h2>Vol introuvable · Flight not found</h2></div></main>
   return <GuideTrip trip={trip} />
 }
 
 function GuideTrip({ trip }: { trip: Trip }) {
-  const lang: Lang = 'fr'
+  const [lang, setLangS] = useState<GL>(() => load<GL>('guideLang', navigator.language?.startsWith('it') ? 'it' : navigator.language?.startsWith('fr') ? 'fr' : 'en'))
+  const setLang = (l: GL) => { setLangS(l); save('guideLang', l) }
+  useEffect(() => { document.documentElement.lang = lang }, [lang])
+  const T = (k: keyof typeof UI, v?: Record<string, string | number>) => fill(UI[k][lang], v)
   const key = 'guide:' + trip.code
   const [s, setS] = useState<Saved>(() => ({ ...DEFAULT, ...load<Saved>(key, DEFAULT) }))
   const set = (f: (x: Saved) => Saved) => setS((x) => { const n = f(x); save(key, n); return n })
@@ -80,51 +177,37 @@ function GuideTrip({ trip }: { trip: Trip }) {
 
   const gate = gates.find((g) => g.name === trip.gate)!
   const start = starts.find((x) => x.id === trip.start)!.pt
+  const where = (p: Place) => `${p.terminal} · ${UI.level[lang]} ${p.l}`
 
-  // --- Build the whole trip: transit, (bag drop), public stops, security, airside stops, gate.
+  // --- Build the whole trip: transit, public stops, security, airside stops, gate.
   const steps = useMemo<GStep[]>(() => {
     const out: GStep[] = []
-    out.push({ kind: 'transit', title: trip.transit.title, where: 'Métro 8 puis métro 14', path: [], walk: trip.transit.min, stay: 0, gps: [], extra: trip.transit.lines, target: start })
+    out.push({ kind: 'transit', title: trip.transit.title, where: trip.transit.via[lang], path: [], walk: trip.transit.min, stay: 0, gps: [], extra: trip.transit.lines.map((l) => l[lang]), target: start })
     let at: Pt = start
-    const goTo = (target: Pt, label: string) => { const p = legPath(at, target); at = target; return { path: p, gps: walkSteps(p, label, 0, lang), walk: walkMinOf(p) } }
-    if (s.bag) {
-      const desk = places.filter((p) => p.kind === 'checkin' && p.terminal === trip.terminal && p.name && /^\d/.test(p.name))
-        .map((p) => ({ p, d: pathLength(legPath(start, p)) })).sort((a, b) => a.d - b.d)[0]?.p
-      if (desk) {
-        const g = goTo(desk, `l’enregistrement ${desk.name}`)
-        out.push({ kind: 'checkin', title: `Dépose bagage easyJet (zone ${desk.name} environ)`, where: `${trip.terminal} · niveau ${desk.l}`, ...g, stay: 15,
-          extra: ['Regarde les écrans « Départs » : ils affichent le numéro exact des comptoirs easyJet pour le vol ' + trip.code + '.', `Le dépôt ferme vers ${trip.bagDropClose.replace(':', 'h')}. Après, le bagage ne part pas.`], target: desk })
-      }
-    }
+    const goTo = (target: Pt, label: string) => { const p = legPath(at, target); at = target; return { path: p, gps: gpsOf(p, label, lang), walk: walkMinOf(p) } }
     const chosen = s.stops.map((x, i) => ({ ...x, i, place: places.find((p) => p.pid === x.pid)! })).filter((x) => x.place)
     const pub = chosen.filter((x) => zoneOf(x.place) !== 'airside'), air = chosen.filter((x) => zoneOf(x.place) === 'airside')
     const stopStep = (x: (typeof chosen)[number]) => {
-      const name = placeLabel(x.place, lang)
+      const name = labelOf(x.place, lang)
       const g = goTo(x.place, name)
-      const d = details(x.place)
-      out.push({ kind: 'stop', title: name, where: `${d.subtitle.fr} · ${x.place.terminal} · niveau ${x.place.l} · ${zoneOf(x.place) === 'airside' ? 'après la sûreté' : 'avant la sûreté'}`, ...g, stay: x.min, stayEditable: 'stop', stopIdx: x.i, target: x.place })
+      out.push({ kind: 'stop', title: name, where: `${typeOf(x.place, lang)} · ${where(x.place)} · ${zoneOf(x.place) === 'airside' ? UI.afterShort[lang] : UI.beforeShort[lang]}`, ...g, stay: x.min, stayEditable: 'stop', stopIdx: x.i, target: x.place })
     }
     pub.forEach(stopStep)
     // Security: the checkpoint of the gate's terminal that is quickest from here to the gate.
     const fromHere = dijkstra(nodeOf(at)), toGate = dijkstra(nodeOf(gate))
     const cp = checkpoints.filter((c) => c.terminal === trip.terminal).map((c) => ({ c, d: fromHere.dist[nodeOf(c)] + toGate.dist[nodeOf(c)] })).filter((x) => isFinite(x.d)).sort((a, b) => a.d - b.d)[0]?.c ?? checkpoints[0]
-    const gs = goTo(cp, 'le contrôle de sûreté')
-    out.push({ kind: 'security', title: `Contrôle de sûreté ${cp.name}`, where: `${cp.terminal} · niveau ${cp.l}`, ...gs, stay: s.secMin, stayEditable: 'security', target: cp,
-      extra: [
-        `Présente ta carte d’embarquement (appli easyJet) et ta carte d’identité ou ton passeport.`,
-        'Sors les liquides (100 ml max chacun, dans un sachet transparent) et l’ordinateur du sac.',
-        'Enlève ceinture, manteau, montre et vide tes poches dans le bac.',
-        trip.schengen ? 'Vol vers l’Italie = espace Schengen : pas de contrôle des passeports après la sûreté.' : 'Hors Schengen : contrôle des passeports juste après.',
-      ] })
+    const gs = goTo(cp, UI.toSec[lang])
+    out.push({ kind: 'security', title: fill(UI.secTitle[lang], { n: cp.name }), where: `${cp.terminal} · ${UI.level[lang]} ${cp.l}`, ...gs, stay: s.secMin, stayEditable: 'security', target: cp,
+      extra: [UI.sec1[lang], UI.sec2[lang], UI.sec3[lang], ...(trip.schengen ? [UI.sec4[lang]] : [])] })
     air.forEach(stopStep)
-    const gg = goTo(gate, `la porte ${trip.gate}`)
-    out.push({ kind: 'gate', title: `Porte ${trip.gate}`, where: `${trip.terminal} · niveau ${gate.l}`, ...gg, stay: 0, target: gate,
-      extra: [`Embarquement vers ${trip.board.replace(':', 'h')}, porte fermée vers ${trip.close.replace(':', 'h')}. Vérifie le numéro de porte sur les écrans, il peut changer.`, 'Garde la carte d’embarquement et la pièce d’identité à la main.'] })
+    const gg = goTo(gate, fill(UI.toGate[lang], { g: trip.gate }))
+    out.push({ kind: 'gate', title: `${UI.gate[lang]} ${trip.gate}`, where: `${trip.terminal} · ${UI.level[lang]} ${gate.l}`, ...gg, stay: 0, target: gate,
+      extra: [fill(UI.gate1[lang], { b: trip.board, c: trip.close }), UI.gate2[lang]] })
     return out
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [s.bag, s.stops, s.secMin, trip.code])
+  }, [s.stops, s.secMin, trip.code, lang])
 
-  // --- Clock: planned time at each step. Starts now (or from when the trip was actually done).
+  // --- Clock: planned time at each step, from now.
   const now = nowMin()
   const close = toMin(trip.close)
   const sched: { at: number; leave: number }[] = []
@@ -148,79 +231,86 @@ function GuideTrip({ trip }: { trip: Trip }) {
   const markers = [
     { p: start, kind: 'start' as const },
     ...steps.filter((x) => x.kind === 'security').map((x) => ({ p: x.target!, kind: 'security' as const })),
-    ...steps.filter((x) => x.kind === 'stop' || x.kind === 'checkin').map((x) => ({ p: x.target!, kind: 'stop' as const })),
+    ...steps.filter((x) => x.kind === 'stop').map((x) => ({ p: x.target!, kind: 'stop' as const })),
     { p: gate, kind: 'gate' as const, label: trip.gate },
   ]
 
   // --- Food & shop options, with the detour they add.
+  const secPt = steps.find((x) => x.kind === 'security')!.target!
   const options = useMemo(() => {
-    const sec = steps.find((x) => x.kind === 'security')!.target!
-    const fStart = dijkstra(nodeOf(start)), fSec = dijkstra(nodeOf(sec)), fGate = dijkstra(nodeOf(gate))
-    const base = { pub: fStart.dist[nodeOf(sec)], air: fSec.dist[nodeOf(gate)] }
+    const fStart = dijkstra(nodeOf(start)), fSec = dijkstra(nodeOf(secPt)), fGate = dijkstra(nodeOf(gate))
+    const base = { pub: fStart.dist[nodeOf(secPt)], air: fSec.dist[nodeOf(gate)] }
     return places.filter((p) => (p.kind === 'restaurant' || p.kind === 'shop') && p.name).map((p) => {
       const n = nodeOf(p), air = zoneOf(p) === 'airside'
       const extra = air ? fSec.dist[n] + fGate.dist[n] - base.air : fStart.dist[n] + fSec.dist[n] - base.pub
       return { p, air, detour: Math.max(0, Math.round(extra / WALK / 60)), d: details(p) }
     }).filter((o) => isFinite(o.detour) && o.detour <= 25).sort((a, b) => a.detour - b.detour)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [trip.code])
+  }, [trip.code, secPt.x, secPt.y])
 
   const addStop = (p: Place) => { set((x) => ({ ...x, stops: [...x.stops, { pid: p.pid, min: details(p).stayMin }] })); setPicker(null) }
-  const confirm = () => { if (cur >= steps.length - 1) set((x) => ({ ...x, done: steps.length, arrivedAt: Date.now() })); else set((x) => ({ ...x, done: x.done + 1 })) ; setOpen(null); window.scrollTo({ top: 0, behavior: 'smooth' }) }
+  const confirm = () => { if (cur >= steps.length - 1) set((x) => ({ ...x, done: steps.length, arrivedAt: Date.now() })); else set((x) => ({ ...x, done: x.done + 1 })); setOpen(null); window.scrollTo({ top: 0, behavior: 'smooth' }) }
+
+  const langBar = (
+    <div className="g-lang">{(['en', 'it', 'fr'] as GL[]).map((l) => <button key={l} className={l === lang ? 'on' : ''} onClick={() => setLang(l)}>{l.toUpperCase()}</button>)}</div>
+  )
 
   if (finished) return (
     <main className="guide">
+      {langBar}
       <section className="g-hero done">
         <PartyPopper size={40} />
-        <h1>Bien arrivé à la porte {trip.gate} !</h1>
-        <p>Arrivé à {hm(parisMin(s.arrivedAt!))}. Embarquement vers {trip.board.replace(':', 'h')}, porte fermée vers {trip.close.replace(':', 'h')}.</p>
-        <p>Bon vol vers {trip.to} ✈️</p>
+        <h1>{T('doneTitle', { g: trip.gate })}</h1>
+        <p>{T('doneAt', { a: hm(parisMin(s.arrivedAt!)), b: trip.board, c: trip.close })}</p>
+        <p>{T('bon', { t: trip.to })}</p>
       </section>
       <div className="g-card">
-        <h3>Avant d’embarquer</h3>
-        <ul className="g-list"><li>Carte d’embarquement ouverte dans l’appli easyJet.</li><li>Carte d’identité ou passeport à la main.</li><li>Un seul petit sac sous le siège si tu n’as pas le bagage cabine payant.</li><li>Écoute les annonces : easyJet appelle souvent par groupes.</li></ul>
+        <h3>{T('beforeBoard')}</h3>
+        <ul className="g-list"><li>{T('bb1')}</li><li>{T('bb2')}</li><li>{T('bb3')}</li><li>{T('bb4')}</li></ul>
       </div>
-      <button className="ghost g-reset" onClick={() => set(() => ({ ...DEFAULT }))}><RotateCcw size={16} /> Recommencer le parcours</button>
+      <button className="g-reset" onClick={() => set(() => ({ ...DEFAULT }))}><RotateCcw size={16} /> {T('restartTrip')}</button>
     </main>
   )
 
-  const remaining = steps.slice(cur)
+  const confirmLabel = st.kind === 'gate' ? T('cArrived', { g: trip.gate }) : st.kind === 'transit' ? T('cOrly') : st.kind === 'security' ? T('cSec') : T('cNext')
   return (
     <main className="guide">
+      {langBar}
       <section className="g-hero">
         <div className="g-flight"><Plane size={18} /> {trip.airline} {trip.code} → {trip.to}</div>
-        <div className="g-gate"><span>Porte</span><b>{trip.gate}</b><span>{trip.terminal}</span></div>
+        <div className="g-gate"><span>{T('gate')}</span><b>{trip.gate}</b><span>{trip.terminal}</span></div>
         <div className="g-times">
-          <div><small>Départ</small><b>{trip.dep.replace(':', 'h')}</b></div>
-          <div><small>Embarquement</small><b>{trip.board.replace(':', 'h')}</b></div>
-          <div><small>Porte fermée</small><b>{trip.close.replace(':', 'h')}</b></div>
+          <div><small>{T('dep')}</small><b>{trip.dep}</b></div>
+          <div><small>{T('board')}</small><b>{trip.board}</b></div>
+          <div><small>{T('close')}</small><b>{trip.close}</b></div>
         </div>
         <div className={'g-margin ' + (margin >= 10 ? 'ok' : margin >= 0 ? 'tight' : 'late')}>
-          <Clock size={16} /> {margin >= 0
-            ? `Arrivée estimée à la porte ${hm(arrival)}, marge ${margin} min avant la fermeture.`
-            : `Arrivée estimée ${hm(arrival)} : ${-margin} min de retard sur la fermeture. Supprime les arrêts et dépêche-toi !`}
+          <Clock size={16} /> {margin >= 0 ? T('ok', { a: hm(arrival), n: margin }) : T('late', { a: hm(arrival), n: -margin })}
         </div>
       </section>
 
       <section className="g-card g-current">
-        <div className="g-stepn">Étape {cur + 1} sur {steps.length}</div>
-        <StepHead st={st} sched={sched[cur]} />
-        {st.path.length > 1 || st.target ? (
-          <div className="g-map">
-            <MapView level={shownLevel} routes={[...allLegs.map((p) => ({ path: p, active: false })), ...(st.path.length > 1 ? [{ path: st.path, active: true }] : [])]} markers={markers} dot={st.kind === 'transit' ? start : st.path[0]} />
-            <div className="g-levels">{[...new Set([...st.path.map((p) => p.l), level])].sort().map((l) => <button key={l} className={l === shownLevel ? 'on' : ''} onClick={() => setLvl(l)}>niv. {l}</button>)}</div>
+        <div className="g-stepn">{T('stepN', { i: cur + 1, n: steps.length })}</div>
+        <div className="g-head">
+          <span className={'g-ico big ' + st.kind}>{(() => { const I = ICONS[st.kind]; return <I size={22} /> })()}</span>
+          <div>
+            <h2>{st.title}</h2>
+            {st.where && <div className="muted"><MapPin size={12} /> {st.where}</div>}
+            <div className="g-when">{st.kind === 'transit' ? T('arriveAt', { a: hm(sched[cur].at) }) : T('walkArrive', { n: st.walk, a: hm(sched[cur].at) })}{st.stay ? T('leave', { a: hm(sched[cur].leave) }) : ''}</div>
           </div>
-        ) : null}
-        <Instructions st={st} />
-        <StayEdit st={st} set={set} />
-        <button className="primary g-confirm" onClick={confirm}>
-          <Check size={20} /> {st.kind === 'gate' ? `Je suis enfin arrivé à la porte ${trip.gate}` : st.kind === 'transit' ? 'Je suis arrivé à Orly' : st.kind === 'security' ? 'J’ai passé la sûreté' : st.kind === 'checkin' ? 'Bagage déposé' : 'C’est fait, étape suivante'}
-        </button>
-        {cur > 0 && <button className="ghost g-back" onClick={() => set((x) => ({ ...x, done: Math.max(0, x.done - 1) }))}>Revenir à l’étape précédente</button>}
+        </div>
+        <div className="g-map">
+          <MapView level={shownLevel} routes={[...allLegs.map((p) => ({ path: p, active: false })), ...(st.path.length > 1 ? [{ path: st.path, active: true }] : [])]} markers={markers} dot={st.kind === 'transit' ? start : st.path[0]} />
+          <div className="g-levels">{[...new Set([...st.path.map((p) => p.l), level])].sort().map((l) => <button key={l} className={l === shownLevel ? 'on' : ''} onClick={() => setLvl(l)}>{T('lvl', { l })}</button>)}</div>
+        </div>
+        <Instructions st={st} youAre={T('youAre')} />
+        <StayEdit st={st} set={set} label={st.stayEditable === 'security' ? T('secWait') : T('stayTime')} />
+        <button className="primary g-confirm" onClick={confirm}><Check size={20} /> {confirmLabel}</button>
+        {cur > 0 && <button className="g-back" onClick={() => set((x) => ({ ...x, done: Math.max(0, x.done - 1) }))}>{T('prev')}</button>}
       </section>
 
       <section className="g-card">
-        <h3>Tout le parcours</h3>
+        <h3>{T('all')}</h3>
         <ol className="g-timeline">
           {steps.map((x, i) => {
             const Icon = ICONS[x.kind]
@@ -229,31 +319,28 @@ function GuideTrip({ trip }: { trip: Trip }) {
               <li key={i} className={i < cur ? 'past' : i === cur ? 'now' : ''}>
                 <button className="g-row" onClick={() => setOpen(isOpen ? null : i)} aria-expanded={isOpen}>
                   <span className={'g-ico ' + x.kind}>{i < cur ? <Check size={14} /> : <Icon size={14} />}</span>
-                  <span className="g-rowtxt"><b>{x.title}</b><small>{i < cur ? 'fait' : `${hm(sched[i].at)}${x.stay ? ` → ${hm(sched[i].leave)} (${x.stay} min sur place)` : ''} · ${x.kind === 'transit' ? `${x.walk} min de trajet` : `${x.walk} min à pied`}`}</small></span>
-                  {x.kind === 'stop' && i >= cur && <span className="g-x" role="button" aria-label="Retirer" onClick={(e) => { e.stopPropagation(); set((y) => ({ ...y, stops: y.stops.filter((_, k) => k !== x.stopIdx) })) }}><X size={16} /></span>}
+                  <span className="g-rowtxt"><b>{x.title}</b><small>{i < cur ? T('done') : `${hm(sched[i].at)}${x.stay ? ` → ${hm(sched[i].leave)} (${T('onSite', { n: x.stay })})` : ''} · ${x.kind === 'transit' ? T('rideMin', { n: x.walk }) : T('walkMin', { n: x.walk })}`}</small></span>
+                  {x.kind === 'stop' && i >= cur && <span className="g-x" role="button" aria-label={T('remove')} onClick={(e) => { e.stopPropagation(); set((y) => ({ ...y, stops: y.stops.filter((_, k) => k !== x.stopIdx) })) }}><X size={16} /></span>}
                   {isOpen ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
                 </button>
-                {isOpen && <div className="g-rowbody"><Instructions st={x} /><StayEdit st={x} set={set} /></div>}
+                {isOpen && <div className="g-rowbody"><Instructions st={x} youAre={T('youAre')} /><StayEdit st={x} set={set} label={x.stayEditable === 'security' ? T('secWait') : T('stayTime')} /></div>}
               </li>
             )
           })}
         </ol>
-        {remaining.some((x) => x.kind !== 'transit') && (
-          <label className="g-toggle"><input type="checkbox" checked={s.bag} onChange={(e) => set((x) => ({ ...x, bag: e.target.checked }))} /> J’ai un bagage en soute à déposer (dépôt fermé vers {trip.bagDropClose.replace(':', 'h')})</label>
-        )}
         <div className="g-add">
-          <button onClick={() => setPicker(picker === 'food' ? null : 'food')} className={picker === 'food' ? 'on' : ''}><Utensils size={16} /> Ajouter un arrêt manger</button>
-          <button onClick={() => setPicker(picker === 'shop' ? null : 'shop')} className={picker === 'shop' ? 'on' : ''}><ShoppingBag size={16} /> Ajouter un arrêt shopping</button>
+          <button onClick={() => setPicker(picker === 'food' ? null : 'food')} className={picker === 'food' ? 'on' : ''}><Utensils size={16} /> {T('addFood')}</button>
+          <button onClick={() => setPicker(picker === 'shop' ? null : 'shop')} className={picker === 'shop' ? 'on' : ''}><ShoppingBag size={16} /> {T('addShop')}</button>
         </div>
         {picker && (
           <div className="g-picker">
-            <p className="hint">Classés par détour. « Après la sûreté » = à faire une fois le contrôle passé, plus près de la porte {trip.gate} (conseillé quand c’est serré). Le temps sur place est réglable ensuite.</p>
+            <p className="hint">{T('pickHint', { g: trip.gate })}</p>
             {(['air', 'pub'] as const).map((side) => {
               const list = options.filter((o) => (picker === 'food' ? o.p.kind === 'restaurant' : o.p.kind === 'shop') && (side === 'air') === o.air)
               const shown = showAll ? list : list.slice(0, 8)
               return list.length ? (
                 <div key={side}>
-                  <h4>{side === 'air' ? 'Après la sûreté (près de la porte)' : 'Avant la sûreté'}</h4>
+                  <h4>{side === 'air' ? T('after') : T('before')}</h4>
                   <ul className="g-opts">
                     {shown.map((o) => {
                       const I = o.d.icon
@@ -262,7 +349,7 @@ function GuideTrip({ trip }: { trip: Trip }) {
                         <li key={o.p.pid}>
                           <button disabled={already} onClick={() => addStop(o.p)}>
                             <span className="g-ico stop"><I size={14} /></span>
-                            <span className="g-rowtxt"><b>{placeLabel(o.p, lang)}</b><small>{o.d.subtitle.fr} · {o.p.terminal}, niveau {o.p.l} · {o.detour <= 1 ? 'sur le chemin' : `+${o.detour} min de détour`} · ~{o.d.stayMin} min sur place</small></span>
+                            <span className="g-rowtxt"><b>{labelOf(o.p, lang)}</b><small>{typeOf(o.p, lang)} · {where(o.p)} · {o.detour <= 1 ? T('onWay') : T('detour', { n: o.detour })} · {T('onSite', { n: o.d.stayMin })}</small></span>
                             {already ? <Check size={16} /> : <Plus size={16} />}
                           </button>
                         </li>
@@ -272,48 +359,29 @@ function GuideTrip({ trip }: { trip: Trip }) {
                 </div>
               ) : null
             })}
-            {!showAll && <button className="ghost" onClick={() => setShowAll(true)}>Voir plus d’options (autres terminaux)</button>}
+            {!showAll && <button className="g-more" onClick={() => setShowAll(true)}>{T('more')}</button>}
           </div>
         )}
       </section>
 
       <section className="g-card">
-        <h3>Si ça coince</h3>
-        <ul className="g-list">
-          <li>Perdu ? Les agents en gilet violet ou les points « Information » t’orientent. Dis « porte {trip.gate}, Orly 1 ».</li>
-          <li>Pas de réseau ou plus de batterie ? Fais une capture d’écran de cette page maintenant.</li>
-          <li>Les panneaux jaunes « Toutes portes / All gates » mènent à la sûreté.</li>
-          <li>En retard sur la fermeture ? Va directement à la porte, ne t’arrête nulle part.</li>
-        </ul>
-        <p className="hint">Prototype Sully. Plan et boutiques : plan officiel parisaeroport.fr. Horaires des boutiques non vérifiés. Temps de marche et d’attente estimés. Vérifie toujours la porte sur les écrans.</p>
-        <button className="ghost g-reset" onClick={() => { if (confirm_('Effacer ta progression ?')) set(() => ({ ...DEFAULT })) }}><RotateCcw size={16} /> Recommencer</button>
+        <h3>{T('stuck')}</h3>
+        <ul className="g-list"><li>{T('stuck1', { g: trip.gate })}</li><li>{T('stuck2')}</li><li>{T('stuck3')}</li><li>{T('stuck4')}</li></ul>
+        <p className="hint">{T('note')}</p>
+        <button className="g-reset" onClick={() => { if (ask(T('restartQ'))) set(() => ({ ...DEFAULT })) }}><RotateCcw size={16} /> {T('restart')}</button>
       </section>
     </main>
   )
 }
-const confirm_ = (q: string) => { try { return window.confirm(q) } catch { return true } }
+const ask = (q: string) => { try { return window.confirm(q) } catch { return true } }
 
-function StepHead({ st, sched }: { st: GStep; sched: { at: number; leave: number } }) {
-  const Icon = ICONS[st.kind]
-  return (
-    <div className="g-head">
-      <span className={'g-ico big ' + st.kind}><Icon size={22} /></span>
-      <div>
-        <h2>{st.title}</h2>
-        {st.where && <div className="muted"><MapPin size={12} /> {st.where}</div>}
-        <div className="g-when">{st.kind === 'transit' ? `Arrivée à Orly vers ${hm(sched.at)}` : `${st.walk} min à pied · arrivée vers ${hm(sched.at)}`}{st.stay ? ` · repars vers ${hm(sched.leave)}` : ''}</div>
-      </div>
-    </div>
-  )
-}
-
-function Instructions({ st }: { st: GStep }) {
+function Instructions({ st, youAre }: { st: GStep; youAre: string }) {
   return (
     <>
       {st.gps.length > 0 && (
         <ol className="g-gps">
           {st.gps.map((g, i) => { const I = GPS_ICON[g.kind as keyof typeof GPS_ICON] ?? Footprints; return <li key={i}><I size={16} /><span>{g.text}{g.sub ? <small> · {g.sub}</small> : null}</span></li> })}
-          <li><MapPin size={16} /><span>Tu y es : <b>{st.title}</b></span></li>
+          <li><MapPin size={16} /><span>{youAre} <b>{st.title}</b></span></li>
         </ol>
       )}
       {st.extra && <ul className="g-list">{st.extra.map((e, i) => <li key={i}>{e}</li>)}</ul>}
@@ -321,17 +389,17 @@ function Instructions({ st }: { st: GStep }) {
   )
 }
 
-function StayEdit({ st, set }: { st: GStep; set: (f: (x: Saved) => Saved) => void }) {
+function StayEdit({ st, set, label }: { st: GStep; set: (f: (x: Saved) => Saved) => void; label: string }) {
   if (!st.stayEditable) return null
   const change = (d: number) => set((x) => st.stayEditable === 'security'
     ? { ...x, secMin: Math.max(5, x.secMin + d) }
     : { ...x, stops: x.stops.map((y, k) => (k === st.stopIdx ? { ...y, min: Math.max(2, y.min + d) } : y)) })
   return (
     <div className="g-stay">
-      <span>{st.stayEditable === 'security' ? 'Attente prévue à la sûreté' : 'Temps prévu sur place'}</span>
-      <button aria-label="Moins" onClick={() => change(-5)}><Minus size={16} /></button>
+      <span>{label}</span>
+      <button aria-label="−" onClick={() => change(-5)}><Minus size={16} /></button>
       <b>{st.stay} min</b>
-      <button aria-label="Plus" onClick={() => change(5)}><Plus size={16} /></button>
+      <button aria-label="+" onClick={() => change(5)}><Plus size={16} /></button>
     </div>
   )
 }
