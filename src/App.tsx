@@ -18,8 +18,8 @@ import Explore from './screens/Explore'
 import Place, { placeMarkerKind } from './screens/Place'
 import MyFlight from './screens/MyFlight'
 
-type StepKind = 'walk' | 'left' | 'right' | 'lift' | 'security' | 'stop' | 'gate'
-interface Step { kind: StepKind; text: string; sub?: string; level: number; path: Pt[]; leg: number }
+export type StepKind = 'walk' | 'left' | 'right' | 'lift' | 'security' | 'stop' | 'gate'
+export interface Step { kind: StepKind; text: string; sub?: string; level: number; path: Pt[]; leg: number }
 type Marker = { p: Pt; kind: 'start' | 'security' | 'stop' | 'gate'; label?: string }
 
 /** Split a same-level polyline into straight runs: a new run starts at every turn sharper than 30°. */
@@ -54,7 +54,7 @@ function landmarkNear(p: Pt, lang: Lang): string | undefined {
 }
 
 /** Walk + turn + lift steps for one leg, split wherever the path turns or changes level. */
-function walkSteps(path: Pt[], target: string, leg: number, lang: Lang): Step[] {
+export function walkSteps(path: Pt[], target: string, leg: number, lang: Lang): Step[] {
   const out: Step[] = []
   const parts = splitByLevel(path)
   parts.forEach((seg, si) => {
