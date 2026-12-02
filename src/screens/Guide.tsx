@@ -298,11 +298,7 @@ function GuideTrip({ trip }: { trip: Trip }) {
           <div><small>{T('close')}</small><b>{trip.close}</b></div>
         </div>
         {s.done === 0 && (
-          <label className="g-start">
-            <span>{T('startAt')}</span>
-            <input type="time" value={s.startAt ?? hm(now)} onChange={(e) => set((x) => ({ ...x, startAt: e.target.value || undefined }))} />
-            {s.startAt && <button onClick={() => set((x) => ({ ...x, startAt: undefined }))}>{T('startNow')}</button>}
-          </label>
+          <StartTime value={s.startAt} now={now} label={T('startAt')} nowLabel={T('startNow')} onChange={(v) => set((x) => ({ ...x, startAt: v }))} />
         )}
         <div className={'g-margin ' + (margin >= 10 ? 'ok' : margin >= 0 ? 'tight' : 'late')}>
           <Clock size={16} /> {margin >= 0 ? T('ok', { a: hm(arrival), n: margin }) : T('late', { a: hm(arrival), n: -margin })}
@@ -419,6 +415,36 @@ function StayEdit({ st, set, label }: { st: GStep; set: (f: (x: Saved) => Saved)
       <button aria-label="−" onClick={() => change(-5)}><Minus size={16} /></button>
       <b>{st.stay} min</b>
       <button aria-label="+" onClick={() => change(5)}><Plus size={16} /></button>
+    </div>
+  )
+}
+
+/** Departure time: type it (11h58, 1158, 11:58…) or tap a quick choice. */
+function StartTime({ value, now, label, nowLabel, onChange }: { value?: string; now: number; label: string; nowLabel: string; onChange: (v?: string) => void }) {
+  const shown = value ?? hm(now)
+  const [text, setText] = useState(shown)
+  const [editing, setEditing] = useState(false)
+  useEffect(() => { if (!editing) setText(shown) }, [shown, editing])
+  const parse = (t: string) => {
+    const d = t.replace(/[^0-9]/g, '')
+    if (!d) return undefined
+    const h = d.length <= 2 ? Number(d) : Number(d.slice(0, d.length - 2)), m = d.length <= 2 ? 0 : Number(d.slice(-2))
+    return h < 24 && m < 60 ? hm(h * 60 + m) : null
+  }
+  const commit = (t: string) => { const v = parse(t); if (v !== null) onChange(v); setEditing(false) }
+  const base = Math.ceil(now)
+  return (
+    <div className="g-start">
+      <label><span>{label}</span>
+        <input type="text" inputMode="numeric" placeholder="11:55" value={text} aria-label={label}
+          onFocus={(e) => { setEditing(true); e.target.select() }}
+          onChange={(e) => { setText(e.target.value); const v = parse(e.target.value); if (v && e.target.value.replace(/[^0-9]/g, '').length >= 3) onChange(v) }}
+          onBlur={(e) => commit(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }} />
+      </label>
+      <div className="g-quick">
+        <button className={!value ? 'on' : ''} onClick={() => onChange(undefined)}>{nowLabel}</button>
+        {[5, 10, 15, 30].map((n) => { const v = hm(base + n); return <button key={n} className={value === v ? 'on' : ''} onClick={() => onChange(v)}>+{n} min</button> })}
+      </div>
     </div>
   )
 }
