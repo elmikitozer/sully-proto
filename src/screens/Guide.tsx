@@ -54,6 +54,8 @@ const UI = {
   close: tx('Porte fermée', 'Gate closes', 'Chiusura gate'),
   ok: tx('Arrivée estimée à la porte {a}, marge {n} min avant la fermeture.', 'Estimated arrival at the gate {a}, {n} min before it closes.', 'Arrivo stimato al gate {a}, {n} min prima della chiusura.'),
   late: tx('Arrivée estimée {a} : {n} min de retard sur la fermeture. Supprime les arrêts et dépêche-toi !', 'Estimated arrival {a}: {n} min after the gate closes. Remove stops and hurry!', 'Arrivo stimato {a}: {n} min dopo la chiusura. Togli le soste e sbrigati!'),
+  startAt: tx('Je pars de chez moi à', 'I leave home at', 'Parto da casa alle'),
+  startNow: tx('Maintenant', 'Now', 'Adesso'),
   stepN: tx('Étape {i} sur {n}', 'Step {i} of {n}', 'Tappa {i} di {n}'),
   lvl: tx('niv. {l}', 'lvl {l}', 'liv. {l}'),
   level: tx('niveau', 'level', 'livello'),
@@ -146,7 +148,7 @@ const walkMinOf = (path: Pt[]) => {
 }
 const legPath = (a: Pt, b: Pt) => pathTo(dijkstra(nodeOf(a)), nodeOf(b))
 
-interface Saved { stops: { pid: number; min: number }[]; done: number; arrivedAt?: number; secMin: number }
+interface Saved { stops: { pid: number; min: number }[]; done: number; arrivedAt?: number; secMin: number; /** Planned departure from home, Paris time "HH:MM". Empty = now. */ startAt?: string }
 const DEFAULT: Saved = { stops: [], done: 0, secMin: 15 }
 
 type GStepKind = 'transit' | 'security' | 'stop' | 'gate'
@@ -210,7 +212,9 @@ function GuideTrip({ trip }: { trip: Trip }) {
   const now = nowMin()
   const close = toMin(trip.close)
   const sched: { at: number; leave: number }[] = []
-  let tcur = now
+  // Before leaving, plan from the chosen start time; once on the way, from now.
+  const planned = s.startAt && s.done === 0 ? toMin(s.startAt) : null
+  let tcur = planned ?? now
   steps.forEach((st, i) => {
     if (i < s.done) { sched.push({ at: tcur, leave: tcur }); return }
     const at = tcur + st.walk
@@ -293,6 +297,13 @@ function GuideTrip({ trip }: { trip: Trip }) {
           <div><small>{T('board')}</small><b>{trip.board}</b></div>
           <div><small>{T('close')}</small><b>{trip.close}</b></div>
         </div>
+        {s.done === 0 && (
+          <label className="g-start">
+            <span>{T('startAt')}</span>
+            <input type="time" value={s.startAt ?? hm(now)} onChange={(e) => set((x) => ({ ...x, startAt: e.target.value || undefined }))} />
+            {s.startAt && <button onClick={() => set((x) => ({ ...x, startAt: undefined }))}>{T('startNow')}</button>}
+          </label>
+        )}
         <div className={'g-margin ' + (margin >= 10 ? 'ok' : margin >= 0 ? 'tight' : 'late')}>
           <Clock size={16} /> {margin >= 0 ? T('ok', { a: hm(arrival), n: margin }) : T('late', { a: hm(arrival), n: -margin })}
         </div>

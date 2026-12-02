@@ -488,3 +488,7 @@ input, select, a { touch-action: manipulation }
 .g-lang button { border: 1px solid var(--line); background: var(--card); border-radius: 999px; padding: 8px 14px; font-weight: 700; font-size: 14px; min-height: 40px }
 .g-lang .on { background: var(--ink); color: var(--bg) }
 .g-more { background: none; border: 1px solid var(--line); border-radius: var(--r-md); padding: 10px; width: 100%; margin-top: 8px }
+.g-start { display: flex; align-items: center; gap: 10px; background: rgba(255,255,255,.08); border-radius: var(--r-md); padding: 8px 12px; font-weight: 600; font-size: 15px }
+.g-start span { flex: 1 }
+.g-start input { font: inherit; font-size: 18px; font-weight: 700; background: var(--signal); color: var(--signal-ink); border: 0; border-radius: var(--r-sm); padding: 6px 10px; min-height: 40px; color-scheme: light }
+.g-start button { background: none; border: 1px solid rgba(255,255,255,.35); color: #fff; border-radius: 999px; padding: 6px 12px; font-size: 13px; min-height: 36px }
