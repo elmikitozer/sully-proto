@@ -3,7 +3,7 @@
 // and the traveller taps to confirm each step, up to "I've arrived at the gate".
 // Languages: French, English, Italian.
 import { useEffect, useMemo, useState } from 'react'
-import { BookUser, ChevronLeft, Check, ChevronDown, ChevronUp, Clock, Minus, Plane, Plus, ShieldCheck, ShoppingBag, TrainFront, Utensils, X, Footprints, ArrowUpDown, CornerUpLeft, CornerUpRight, PartyPopper, RotateCcw, MapPin } from 'lucide-react'
+import { Navigation, Search, BookUser, ChevronLeft, Check, ChevronDown, ChevronUp, Clock, Minus, Plane, Plus, ShieldCheck, ShoppingBag, TrainFront, Utensils, X, Footprints, ArrowUpDown, CornerUpLeft, CornerUpRight, PartyPopper, RotateCcw, MapPin } from 'lucide-react'
 import MapView from '../MapView'
 import { borders, checkpoints, findFlight, gates, PASSPORT_MIN, places, starts, terminalOf, WALK, zoneOf, type Flight, type Place } from '../model'
 import { dijkstra, nodeOf, pathTo, pathLength, type Pt } from '../router'
@@ -58,6 +58,35 @@ const UI = {
   close: tx('Porte fermée', 'Gate closes', 'Chiusura gate'),
   ok: tx('Arrivée estimée à la porte {a}, marge {n} min avant la fermeture.', 'Estimated arrival at the gate {a}, {n} min before it closes.', 'Arrivo stimato al gate {a}, {n} min prima della chiusura.'),
   late: tx('Arrivée estimée {a} : {n} min de retard sur la fermeture. Supprime les arrêts et dépêche-toi !', 'Estimated arrival {a}: {n} min after the gate closes. Remove stops and hurry!', 'Arrivo stimato {a}: {n} min dopo la chiusura. Togli le soste e sbrigati!'),
+  fromHome: tx('Je pars de chez moi', 'I’m leaving from home', 'Parto da casa'),
+  homePh: tx('Ton adresse (ex. 12 rue de Rivoli, Paris)', 'Your address (e.g. 12 rue de Rivoli, Paris)', 'Il tuo indirizzo (es. 12 rue de Rivoli, Parigi)'),
+  homeNone: tx('Aucune adresse trouvée. Vérifie l’orthographe (adresses en France).', 'No address found. Check the spelling (addresses in France).', 'Nessun indirizzo trovato. Controlla l’ortografia (indirizzi in Francia).'),
+  homeHow: tx('Comment tu y vas ?', 'How are you getting there?', 'Come ci vai?'),
+  homeTime: tx('Temps de trajet prévu', 'Planned travel time', 'Tempo di viaggio previsto'),
+  homeEst: tx('Estimation selon la distance, sans trafic ni horaires en direct. Ajuste si tu connais ton trajet.', 'Estimate from the distance, without live traffic or timetables. Adjust it if you know your trip.', 'Stima in base alla distanza, senza traffico né orari in tempo reale. Regolala se conosci il tuo tragitto.'),
+  homeEdit: tx('Changer', 'Change', 'Cambia'),
+  homeRemove: tx('Je suis déjà à l’aéroport', 'I’m already at the airport', 'Sono già in aeroporto'),
+  mapsLink: tx('Itinéraire exact depuis ton adresse (Google Maps)', 'Exact route from your address (Google Maps)', 'Percorso esatto dal tuo indirizzo (Google Maps)'),
+  m_metro: tx('Métro / RER', 'Metro / RER', 'Metro / RER'),
+  m_bus: tx('Bus', 'Bus', 'Autobus'),
+  m_taxi: tx('Taxi / VTC', 'Taxi / ride', 'Taxi / NCC'),
+  m_car: tx('Voiture', 'Car', 'Auto'),
+  homeTitle: tx('De chez toi à Orly', 'From home to Orly', 'Da casa a Orly'),
+  metro1: tx('Rejoins la ligne 14 du métro (par exemple à Châtelet, Gare de Lyon ou Bibliothèque François-Mitterrand) direction Aéroport d’Orly, c’est le terminus.', 'Get to metro line 14 (for example at Châtelet, Gare de Lyon or Bibliothèque François-Mitterrand) towards Aéroport d’Orly, the last stop.', 'Raggiungi la linea 14 della metro (per esempio a Châtelet, Gare de Lyon o Bibliothèque François-Mitterrand) direzione Aéroport d’Orly, il capolinea.'),
+  metro2: tx('Un ticket métro normal ne suffit pas pour Orly : prends un ticket « Paris Région » ou utilise ton passe Navigo.', 'A normal metro ticket is not valid to Orly: buy a “Paris Région” ticket or use a Navigo pass.', 'Il biglietto normale della metro non vale per Orly: compra un biglietto “Paris Région” o usa il pass Navigo.'),
+  metro3: tx('En sortant du métro, tu es sous Orly 3 (niveau 0). Confirme ici quand tu y es.', 'When you leave the metro you are under Orly 3 (level 0). Confirm here when you are there.', 'Uscito dalla metro sei sotto Orly 3 (livello 0). Conferma qui quando ci sei.'),
+  bus1: tx('Plusieurs bus vont à Orly selon ton quartier (par exemple l’Orlybus depuis Denfert-Rochereau). Le lien ci-dessous te donne la ligne exacte.', 'Several buses go to Orly depending on where you are (for example the Orlybus from Denfert-Rochereau). The link below gives the exact line.', 'Diversi autobus vanno a Orly a seconda della zona (per esempio l’Orlybus da Denfert-Rochereau). Il link qui sotto indica la linea esatta.'),
+  bus2: tx('Descends à l’arrêt de {t} et confirme ici.', 'Get off at the {t} stop and confirm here.', 'Scendi alla fermata di {t} e conferma qui.'),
+  taxi1: tx('Demande à être déposé à {t}, niveau Départs.', 'Ask to be dropped at {t}, Departures level.', 'Chiedi di essere lasciato a {t}, livello Partenze.'),
+  taxi2: tx('Prévois plus de temps aux heures de pointe (périphérique et A6).', 'Allow more time at rush hour (ring road and A6).', 'Calcola più tempo nelle ore di punta (tangenziale e A6).'),
+  car1: tx('Suis « Aéroport d’Orly » puis « Départs {t} ». Dépose-minute devant le terminal, ou parking (le temps prévu inclut 10 min pour te garer).', 'Follow “Aéroport d’Orly” then “Départs {t}”. Drop-off right in front of the terminal, or a car park (the planned time includes 10 min to park).', 'Segui “Aéroport d’Orly” poi “Départs {t}”. Kiss & fly davanti al terminal, o parcheggio (il tempo previsto include 10 min per parcheggiare).'),
+  budget: tx('Ton temps libre', 'Your free time', 'Il tuo tempo libero'),
+  budgetLine: tx('{b} min de libre pour tes arrêts (on garde {s} min de sécurité avant la fermeture de la porte).', '{b} min free for your stops ({s} min kept as a safety margin before the gate closes).', '{b} min liberi per le soste ({s} min tenuti come margine prima della chiusura del gate).'),
+  budgetUsed: tx('{u} min prévues · reste {r} min', '{u} min planned · {r} min left', '{u} min previsti · restano {r} min'),
+  budgetOver: tx('{u} min prévues : {r} min de trop', '{u} min planned: {r} min too many', '{u} min previsti: {r} min di troppo'),
+  budgetNone: tx('Pas de temps libre : va directement à la porte.', 'No free time: go straight to the gate.', 'Niente tempo libero: vai dritto al gate.'),
+  budgetHint: tx('Ajoute des arrêts : on te propose resto 15 min, café 20 min, shopping 10 min. Si tu rallonges un arrêt, le temps est repris sur les autres.', 'Add stops: we suggest 15 min for a meal, 20 min for a coffee, 10 min for shopping. Make one stop longer and the time is taken from the others.', 'Aggiungi soste: proponiamo 15 min per mangiare, 20 min per un caffè, 10 min per lo shopping. Se allunghi una sosta, il tempo viene tolto alle altre.'),
+  budgetSpread: tx('Répartir tout mon temps libre', 'Use all my free time', 'Distribuisci tutto il tempo libero'),
   startAtAirport: tx('Je commence le parcours à', 'I start the route at', 'Inizio il percorso alle'),
   startFrom: tx('Je pars de', 'I start from', 'Parto da'),
   backApp: tx('Retour à Sully', 'Back to Sully', 'Torna a Sully'),
@@ -161,11 +190,63 @@ const walkMinOf = (path: Pt[]) => {
 }
 const legPath = (a: Pt, b: Pt) => pathTo(dijkstra(nodeOf(a)), nodeOf(b))
 
-interface Saved { stops: { pid: number; min: number }[]; done: number; startId?: string; arrivedAt?: number; secMin: number; /** Planned departure from home, Paris time "HH:MM". Empty = now. */ startAt?: string }
+interface Saved { stops: { pid: number; min: number }[]; done: number; startId?: string; home?: Home; arrivedAt?: number; secMin: number; /** Planned departure from home, Paris time "HH:MM". Empty = now. */ startAt?: string }
 const DEFAULT: Saved = { stops: [], done: 0, secMin: 15 }
 
+// --- Leaving from home: address (French national address base), transport mode, estimated time (adjustable).
+type Mode = 'metro' | 'bus' | 'taxi' | 'car'
+interface Home { label: string; lat: number; lon: number; mode: Mode; adj: number }
+const MODES: Mode[] = ['metro', 'bus', 'taxi', 'car']
+const ORLY = { lat: 48.7262, lon: 2.3652 }
+const kmTo = (lat: number, lon: number) => {
+  const R = 6371, dLat = (ORLY.lat - lat) * Math.PI / 180, dLon = (ORLY.lon - lon) * Math.PI / 180
+  const a = Math.sin(dLat / 2) ** 2 + Math.cos(lat * Math.PI / 180) * Math.cos(ORLY.lat * Math.PI / 180) * Math.sin(dLon / 2) ** 2
+  return 2 * R * Math.asin(Math.sqrt(a))
+}
+/** Rough door-to-terminal estimate from the straight-line distance (no live traffic or timetables). */
+const estimateMin = (km: number, m: Mode) => Math.max(10, Math.round(({ metro: 12 + 2.4 * km, bus: 15 + 3.2 * km, taxi: 8 + 1.7 * km, car: 18 + 1.7 * km })[m] / 5) * 5)
+const homeMin = (h: Home) => Math.max(5, estimateMin(kmTo(h.lat, h.lon), h.mode) + h.adj)
+/** Where each mode drops you at Orly. */
+const arrivalStart = (m: Mode, terminal: string) => (m === 'metro' ? 'm14' : terminal === 'Orly 4' ? 'o4' : 'o1')
+async function geocode(q: string): Promise<{ label: string; lat: number; lon: number }[]> {
+  const urls = [`https://data.geopf.fr/geocodage/search?q=${encodeURIComponent(q)}&limit=5`, `https://api-adresse.data.gouv.fr/search/?q=${encodeURIComponent(q)}&limit=5`]
+  for (const u of urls) {
+    try {
+      const r = await fetch(u); if (!r.ok) continue
+      const j = await r.json() as { features?: { geometry: { coordinates: [number, number] }; properties: { label: string } }[] }
+      if (j.features) return j.features.map((f) => ({ label: f.properties.label, lat: f.geometry.coordinates[1], lon: f.geometry.coordinates[0] }))
+    } catch { /* try the next service */ }
+  }
+  return []
+}
+
+// --- Free-time budget shared by the stops. Suggested times per kind of place (Mike's defaults).
+const SAFETY_MIN = 10 // kept free before the gate closes
+const suggestedMin = (p: Place) => (p.kind === 'shop' ? 10 : p.sub === 'cafe' || p.sub === 'bakery' ? 20 : 15)
+/** Change one stop by `d` minutes; if the stops then exceed the budget, take the overflow from the others (longest first, 5 min floor). */
+function rebalance(stops: Saved['stops'], idx: number, d: number, budget: number): Saved['stops'] {
+  const out = stops.map((x) => ({ ...x }))
+  out[idx].min = Math.max(5, out[idx].min + d)
+  let over = out.reduce((a, x) => a + x.min, 0) - budget
+  while (over > 0) {
+    const others = out.map((x, k) => ({ x, k })).filter(({ x, k }) => k !== idx && x.min > 5).sort((a, b) => b.x.min - a.x.min)
+    if (!others.length) break
+    const take = Math.min(over, others[0].x.min - 5, 5)
+    others[0].x.min -= take; over -= take
+  }
+  // The others are at their minimum: this stop can only grow up to what is left.
+  if (over > 0 && d > 0) out[idx].min = Math.max(stops[idx].min, out[idx].min - over)
+  return out
+}
+/** Share the budget between the stops in proportion to their suggested times. */
+function spread(stops: Saved['stops'], budget: number): Saved['stops'] {
+  const sug = stops.map((x) => { const p = places.find((q) => q.pid === x.pid); return p ? suggestedMin(p) : 10 })
+  const tot = sug.reduce((a, b) => a + b, 0) || 1
+  return stops.map((x, k) => ({ ...x, min: Math.max(5, Math.floor((budget * sug[k]) / tot)) }))
+}
+
 type GStepKind = 'transit' | 'security' | 'passport' | 'stop' | 'gate'
-interface GStep { kind: GStepKind; title: string; where?: string; path: Pt[]; walk: number; stay: number; stayEditable?: 'stop' | 'security'; stopIdx?: number; gps: Step[]; extra?: string[]; target?: Pt }
+interface GStep { kind: GStepKind; title: string; where?: string; path: Pt[]; walk: number; stay: number; stayEditable?: 'stop' | 'security'; stopIdx?: number; gps: Step[]; extra?: string[]; target?: Pt; link?: { href: string; label: string } }
 
 const ICONS: Record<GStepKind, typeof Plane> = { transit: TrainFront, security: ShieldCheck, passport: BookUser, stop: Utensils, gate: Plane }
 const GPS_ICON = { walk: Footprints, left: CornerUpLeft, right: CornerUpRight, lift: ArrowUpDown, security: ShieldCheck, stop: Utensils, gate: Plane }
@@ -212,14 +293,23 @@ function GuideTrip({ trip }: { trip: Trip }) {
   const gate = gates.find((g) => g.name === trip.gate) ?? gates.find((g) => g.terminal === trip.terminal)!
   // Start point: fixed by the trip, else the one chosen here, else ?from= in the link, else the trip default.
   const urlFrom = new URLSearchParams(window.location.search).get('from') ?? undefined
-  const startId = trip.fixedStart ? trip.start : [s.startId, urlFrom, trip.start].find((id) => starts.some((x) => x.id === id))!
+  const startId = s.home ? arrivalStart(s.home.mode, trip.terminal) : trip.fixedStart ? trip.start : [s.startId, urlFrom, trip.start].find((id) => starts.some((x) => x.id === id))!
   const start = starts.find((x) => x.id === startId)!.pt
   const where = (p: Place) => `${p.terminal} · ${UI.level[lang]} ${p.l}`
 
   // --- Build the whole trip: transit, public stops, security, airside stops, gate.
   const steps = useMemo<GStep[]>(() => {
     const out: GStep[] = []
-    if (trip.transit) out.push({ kind: 'transit', title: trip.transit.title, where: trip.transit.via[lang], path: [], walk: trip.transit.min, stay: 0, gps: [], extra: trip.transit.lines.map((l) => l[lang]), target: start })
+    if (s.home) {
+      const h = s.home, t = trip.terminal
+      const lines = h.mode === 'metro' ? [UI.metro1[lang], UI.metro2[lang], UI.metro3[lang]]
+        : h.mode === 'bus' ? [UI.bus1[lang], fill(UI.bus2[lang], { t })]
+        : h.mode === 'taxi' ? [fill(UI.taxi1[lang], { t }), UI.taxi2[lang]]
+        : [fill(UI.car1[lang], { t })]
+      const tm = h.mode === 'metro' || h.mode === 'bus' ? 'transit' : 'driving'
+      out.push({ kind: 'transit', title: UI.homeTitle[lang], where: `${h.label} · ${UI[`m_${h.mode}`][lang]}`, path: [], walk: homeMin(h), stay: 0, gps: [], extra: lines, target: start,
+        link: { href: `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(h.label)}&destination=${encodeURIComponent(`Aéroport de Paris-Orly ${t}`)}&travelmode=${tm}`, label: UI.mapsLink[lang] } })
+    } else if (trip.transit) out.push({ kind: 'transit', title: trip.transit.title, where: trip.transit.via[lang], path: [], walk: trip.transit.min, stay: 0, gps: [], extra: trip.transit.lines.map((l) => l[lang]), target: start })
     let at: Pt = start
     const goTo = (target: Pt, label: string) => { const p = legPath(at, target); at = target; return { path: p, gps: gpsOf(p, label, lang), walk: walkMinOf(p) } }
     const chosen = s.stops.map((x, i) => ({ ...x, i, place: places.find((p) => p.pid === x.pid)! })).filter((x) => x.place)
@@ -251,11 +341,12 @@ function GuideTrip({ trip }: { trip: Trip }) {
       extra: [fill(UI.gate1[lang], { b: trip.board, c: trip.close }), UI.gate2[lang]] })
     return out
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [s.stops, s.secMin, trip.code, lang, startId])
+  }, [s.stops, s.secMin, s.home, trip.code, lang, startId])
 
   // --- Clock: planned time at each step, from now.
   const now = nowMin()
-  const close = toMin(trip.close)
+  // Times are clock times: a gate closing "00:20" seen at 23:10 is tomorrow.
+  const close = toMin(trip.close) + (toMin(trip.close) < nowMin() - 180 ? 1440 : 0)
   const sched: { at: number; leave: number }[] = []
   // Before leaving, plan from the chosen start time; once on the way, from now.
   const planned = s.startAt && s.done === 0 ? toMin(s.startAt) : null
@@ -267,6 +358,10 @@ function GuideTrip({ trip }: { trip: Trip }) {
   })
   const arrival = sched[sched.length - 1]?.at ?? now
   const margin = Math.round(close - arrival)
+  // Free time for stops: what is left before the gate closes, minus a safety margin, if the stops took no time.
+  const stopsMin = steps.reduce((a, x, i) => a + (x.kind === 'stop' && i >= s.done ? x.stay : 0), 0)
+  const budget = Math.max(0, Math.floor(close - SAFETY_MIN - (arrival - stopsMin)))
+  const changeStop = (idx: number, d: number) => set((x) => ({ ...x, stops: rebalance(x.stops, idx, d, budget) }))
   const finished = s.arrivedAt != null
   const cur = Math.min(s.done, steps.length - 1)
   const st = steps[cur]
@@ -306,7 +401,15 @@ function GuideTrip({ trip }: { trip: Trip }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [trip.code, secPt.x, secPt.y, startId])
 
-  const addStop = (p: Place) => { set((x) => ({ ...x, stops: [...x.stops, { pid: p.pid, min: details(p).stayMin }] })); setPicker(null) }
+  const addStop = (p: Place) => {
+    set((x) => {
+      const used = x.stops.reduce((a, y) => a + y.min, 0)
+      // Suggested time, cut to what is left of the free time; if nothing is left, the others give some back.
+      const stops = [...x.stops, { pid: p.pid, min: Math.max(5, Math.min(suggestedMin(p), budget - used)) }]
+      return { ...x, stops: rebalance(stops, stops.length - 1, 0, budget) }
+    })
+    setPicker(null)
+  }
   const confirm = () => { if (cur >= steps.length - 1) set((x) => ({ ...x, done: steps.length, arrivedAt: Date.now() })); else set((x) => ({ ...x, done: x.done + 1 })); setOpen(null); window.scrollTo({ top: 0, behavior: 'smooth' }) }
 
   const langBar = (
@@ -344,9 +447,10 @@ function GuideTrip({ trip }: { trip: Trip }) {
           <div><small>{T('close')}</small><b>{trip.close}</b></div>
         </div>
         {s.done === 0 && (
-          <StartTime value={s.startAt} now={now} label={trip.transit ? T('startAt') : T('startAtAirport')} nowLabel={T('startNow')} onChange={(v) => set((x) => ({ ...x, startAt: v }))} />
+          <StartTime value={s.startAt} now={now} label={trip.transit || s.home ? T('startAt') : T('startAtAirport')} nowLabel={T('startNow')} onChange={(v) => set((x) => ({ ...x, startAt: v }))} />
         )}
-        {s.done === 0 && !trip.fixedStart && (
+        {s.done === 0 && <HomePanel home={s.home} T={T} onChange={(h) => set((x) => ({ ...x, home: h, stops: h?.mode !== x.home?.mode ? [] : x.stops }))} />}
+        {s.done === 0 && !trip.fixedStart && !s.home && (
           <div className="g-from"><span>{T('startFrom')}</span>
             <div className="g-quick">{starts.map((x) => <button key={x.id} className={x.id === startId ? 'on' : ''} onClick={() => set((y) => ({ ...y, startId: x.id, stops: [] }))}>{x.label[lang === 'it' ? 'en' : lang]}</button>)}</div>
           </div>
@@ -371,7 +475,7 @@ function GuideTrip({ trip }: { trip: Trip }) {
           <div className="g-levels">{[...new Set([...st.path.map((p) => p.l), level])].sort().map((l) => <button key={l} className={l === shownLevel ? 'on' : ''} onClick={() => setLvl(l)}>{T('lvl', { l })}</button>)}</div>
         </div>
         <Instructions st={st} youAre={T('youAre')} />
-        <StayEdit st={st} set={set} label={st.stayEditable === 'security' ? T('secWait') : T('stayTime')} />
+        <StayEdit st={st} set={set} label={st.stayEditable === 'security' ? T('secWait') : T('stayTime')} onStop={changeStop} />
         <button className="primary g-confirm" onClick={confirm}><Check size={20} /> {confirmLabel}</button>
         {cur > 0 && <button className="g-back" onClick={() => set((x) => ({ ...x, done: Math.max(0, x.done - 1) }))}>{T('prev')}</button>}
       </section>
@@ -390,11 +494,27 @@ function GuideTrip({ trip }: { trip: Trip }) {
                   {x.kind === 'stop' && i >= cur && <span className="g-x" role="button" aria-label={T('remove')} onClick={(e) => { e.stopPropagation(); set((y) => ({ ...y, stops: y.stops.filter((_, k) => k !== x.stopIdx) })) }}><X size={16} /></span>}
                   {isOpen ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
                 </button>
-                {isOpen && <div className="g-rowbody"><Instructions st={x} youAre={T('youAre')} /><StayEdit st={x} set={set} label={x.stayEditable === 'security' ? T('secWait') : T('stayTime')} /></div>}
+                {isOpen && <div className="g-rowbody"><Instructions st={x} youAre={T('youAre')} /><StayEdit st={x} set={set} label={x.stayEditable === 'security' ? T('secWait') : T('stayTime')} onStop={changeStop} /></div>}
               </li>
             )
           })}
         </ol>
+        <div className="g-budget">
+          <h4>{T('budget')}</h4>
+          {budget <= 0 ? <p className="g-bad">{T('budgetNone')}</p> : <>
+            <p>{T('budgetLine', { b: budget, s: SAFETY_MIN })}</p>
+            {(() => {
+              const used = s.stops.reduce((a, x, k) => a + (steps.some((y, i) => y.kind === 'stop' && y.stopIdx === k && i >= s.done) ? x.min : 0), 0)
+              const stopSteps = steps.filter((y, i) => y.kind === 'stop' && i >= s.done)
+              return <>
+                <div className="g-bar" aria-hidden>{stopSteps.map((y) => <span key={y.stopIdx} style={{ flexGrow: y.stay }} title={y.title}>{y.stay >= 8 ? `${y.title} ${y.stay}′` : ''}</span>)}<i style={{ flexGrow: Math.max(0, budget - used) }} /></div>
+                <p className={used > budget ? 'g-bad' : 'muted'}>{used > budget ? T('budgetOver', { u: used, r: used - budget }) : T('budgetUsed', { u: used, r: budget - used })}</p>
+                {stopSteps.length > 0 && used !== budget && <button className="g-more" onClick={() => set((x) => ({ ...x, stops: spread(x.stops, budget) }))}>{T('budgetSpread')}</button>}
+              </>
+            })()}
+            <p className="hint">{T('budgetHint')}</p>
+          </>}
+        </div>
         <div className="g-add">
           <button onClick={() => setPicker(picker === 'food' ? null : 'food')} className={picker === 'food' ? 'on' : ''}><Utensils size={16} /> {T('addFood')}</button>
           <button onClick={() => setPicker(picker === 'shop' ? null : 'shop')} className={picker === 'shop' ? 'on' : ''}><ShoppingBag size={16} /> {T('addShop')}</button>
@@ -416,7 +536,7 @@ function GuideTrip({ trip }: { trip: Trip }) {
                         <li key={o.p.pid}>
                           <button disabled={already} onClick={() => addStop(o.p)}>
                             <span className="g-ico stop"><I size={14} /></span>
-                            <span className="g-rowtxt"><b>{labelOf(o.p, lang)}</b><small>{typeOf(o.p, lang)} · {where(o.p)} · {o.detour <= 1 ? T('onWay') : T('detour', { n: o.detour })} · {T('onSite', { n: o.d.stayMin })}</small></span>
+                            <span className="g-rowtxt"><b>{labelOf(o.p, lang)}</b><small>{typeOf(o.p, lang)} · {where(o.p)} · {o.detour <= 1 ? T('onWay') : T('detour', { n: o.detour })} · {T('onSite', { n: suggestedMin(o.p) })}</small></span>
                             {already ? <Check size={16} /> : <Plus size={16} />}
                           </button>
                         </li>
@@ -451,15 +571,14 @@ function Instructions({ st, youAre }: { st: GStep; youAre: string }) {
         </ol>
       )}
       {st.extra && <ul className="g-list">{st.extra.map((e, i) => <li key={i}>{e}</li>)}</ul>}
+      {st.link && <a className="g-maps" href={st.link.href} target="_blank" rel="noreferrer"><Navigation size={16} /> {st.link.label}</a>}
     </>
   )
 }
 
-function StayEdit({ st, set, label }: { st: GStep; set: (f: (x: Saved) => Saved) => void; label: string }) {
+function StayEdit({ st, set, label, onStop }: { st: GStep; set: (f: (x: Saved) => Saved) => void; label: string; onStop: (idx: number, d: number) => void }) {
   if (!st.stayEditable) return null
-  const change = (d: number) => set((x) => st.stayEditable === 'security'
-    ? { ...x, secMin: Math.max(5, x.secMin + d) }
-    : { ...x, stops: x.stops.map((y, k) => (k === st.stopIdx ? { ...y, min: Math.max(2, y.min + d) } : y)) })
+  const change = (d: number) => (st.stayEditable === 'security' ? set((x) => ({ ...x, secMin: Math.max(5, x.secMin + d) })) : onStop(st.stopIdx!, d))
   return (
     <div className="g-stay">
       <span>{label}</span>
@@ -496,6 +615,47 @@ function StartTime({ value, now, label, nowLabel, onChange }: { value?: string; 
         <button className={!value ? 'on' : ''} onClick={() => onChange(undefined)}>{nowLabel}</button>
         {[5, 10, 15, 30].map((n) => { const v = hm(base + n); return <button key={n} className={value === v ? 'on' : ''} onClick={() => onChange(v)}>+{n} min</button> })}
       </div>
+    </div>
+  )
+}
+
+/** "I'm leaving from home": address search, transport mode, adjustable travel time. */
+function HomePanel({ home, T, onChange }: { home?: Home; T: (k: keyof typeof UI, v?: Record<string, string | number>) => string; onChange: (h?: Home) => void }) {
+  const [open, setOpen] = useState(false)
+  const [q, setQ] = useState('')
+  const [res, setRes] = useState<{ label: string; lat: number; lon: number }[] | null>(null)
+  useEffect(() => {
+    if (q.trim().length < 4) { setRes(null); return }
+    let live = true
+    const id = setTimeout(() => { geocode(q).then((r) => live && setRes(r)) }, 300)
+    return () => { live = false; clearTimeout(id) }
+  }, [q])
+  if (!home && !open) return <button className="g-homebtn" onClick={() => setOpen(true)}><MapPin size={16} /> {T('fromHome')}</button>
+  if (!home || open) return (
+    <div className="g-from g-home-edit">
+      <span>{T('fromHome')}</span>
+      <div className="g-search"><Search size={16} /><input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder={T('homePh')} aria-label={T('homePh')} /></div>
+      {res && res.length === 0 && <small>{T('homeNone')}</small>}
+      {res && res.length > 0 && <ul className="g-sugg">{res.map((r) => <li key={r.label}><button onClick={() => { onChange({ label: r.label, lat: r.lat, lon: r.lon, mode: home?.mode ?? 'metro', adj: 0 }); setOpen(false); setQ('') }}>{r.label}</button></li>)}</ul>}
+      <div className="g-quick">
+        {home && <button onClick={() => setOpen(false)}>✕</button>}
+        <button onClick={() => { onChange(undefined); setOpen(false) }}>{T('homeRemove')}</button>
+      </div>
+    </div>
+  )
+  const km = kmTo(home.lat, home.lon)
+  return (
+    <div className="g-from">
+      <div className="g-homerow"><MapPin size={16} /><span>{home.label}</span><button onClick={() => setOpen(true)}>{T('homeEdit')}</button></div>
+      <span>{T('homeHow')}</span>
+      <div className="g-quick">{MODES.map((m) => <button key={m} className={m === home.mode ? 'on' : ''} onClick={() => onChange({ ...home, mode: m, adj: 0 })}>{T(`m_${m}`)} · {estimateMin(km, m)} min</button>)}</div>
+      <div className="g-stay dark"><span>{T('homeTime')}</span>
+        <button aria-label="−" onClick={() => onChange({ ...home, adj: home.adj - 5 })}><Minus size={16} /></button>
+        <b>{homeMin(home)} min</b>
+        <button aria-label="+" onClick={() => onChange({ ...home, adj: home.adj + 5 })}><Plus size={16} /></button>
+      </div>
+      <small className="g-demo">{T('homeEst')}</small>
+      <button className="g-link" onClick={() => onChange(undefined)}>{T('homeRemove')}</button>
     </div>
   )
 }

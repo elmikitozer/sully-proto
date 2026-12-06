@@ -503,3 +503,22 @@ input, select, a { touch-action: manipulation }
 .guide-link { display: flex; gap: 12px; align-items: center; border: 1px solid var(--line); background: var(--card-2); border-radius: var(--r-md); padding: 12px 14px; color: var(--ink); text-decoration: none; min-height: 56px }
 .guide-link span { display: flex; flex-direction: column; gap: 2px }
 .guide-link small { color: var(--muted); font-size: 13px }
+.g-maps { display: flex; gap: 8px; align-items: center; color: var(--route); font-weight: 600; text-decoration: none; padding: 8px 0; min-height: 44px }
+.g-homebtn { display: flex; gap: 8px; align-items: center; justify-content: center; background: rgba(255,255,255,.08); color: #fff; border: 1px dashed rgba(255,255,255,.4); border-radius: var(--r-md); padding: 12px; font-weight: 600; font-size: 15px; min-height: 48px }
+.g-search { display: flex; align-items: center; gap: 8px; background: #fff; color: var(--asphalt); border-radius: var(--r-sm); padding: 0 10px }
+.g-search input { flex: 1; border: 0; background: none; font: inherit; font-size: 16px; padding: 10px 0; color: var(--asphalt); outline: none; min-width: 0 }
+.g-sugg { list-style: none; margin: 0; padding: 0; background: #fff; border-radius: var(--r-sm); overflow: hidden }
+.g-sugg button { width: 100%; text-align: left; background: none; border: 0; border-bottom: 1px solid #e5e7eb; padding: 10px 12px; color: var(--asphalt); font-size: 14px; min-height: 44px }
+.g-homerow { display: flex; gap: 8px; align-items: center; font-weight: 600 }
+.g-homerow span { flex: 1 }
+.g-homerow button, .g-link { background: none; border: 0; color: var(--signal); text-decoration: underline; font-size: 13px; padding: 6px; min-height: 36px; align-self: flex-start }
+.g-stay.dark { background: rgba(255,255,255,.06); color: #fff }
+.g-stay.dark button { background: transparent; border-color: rgba(255,255,255,.35); color: #fff }
+.g-budget { display: flex; flex-direction: column; gap: 6px; background: var(--card-2); border-radius: var(--r-md); padding: 12px }
+.g-budget h4 { font-size: 15px; margin: 0 }
+.g-budget p { margin: 0; font-size: 14px }
+.g-bar { display: flex; height: 26px; border-radius: 6px; overflow: hidden; background: var(--chip); gap: 2px }
+.g-bar span { background: var(--k-restaurant); color: #fff; font-size: 11px; font-weight: 600; display: flex; align-items: center; padding: 0 6px; white-space: nowrap; overflow: hidden; min-width: 6px }
+.g-bar span:nth-child(2n) { background: var(--k-shop) }
+.g-bar i { background: transparent }
+.g-bad { color: var(--danger); font-weight: 600 }
