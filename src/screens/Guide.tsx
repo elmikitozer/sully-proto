@@ -3,9 +3,9 @@
 // and the traveller taps to confirm each step, up to "I've arrived at the gate".
 // Languages: French, English, Italian.
 import { useEffect, useMemo, useState } from 'react'
-import { Check, ChevronDown, ChevronUp, Clock, Minus, Plane, Plus, ShieldCheck, ShoppingBag, TrainFront, Utensils, X, Footprints, ArrowUpDown, CornerUpLeft, CornerUpRight, PartyPopper, RotateCcw, MapPin } from 'lucide-react'
+import { BookUser, ChevronLeft, Check, ChevronDown, ChevronUp, Clock, Minus, Plane, Plus, ShieldCheck, ShoppingBag, TrainFront, Utensils, X, Footprints, ArrowUpDown, CornerUpLeft, CornerUpRight, PartyPopper, RotateCcw, MapPin } from 'lucide-react'
 import MapView from '../MapView'
-import { checkpoints, gates, places, starts, terminalOf, WALK, zoneOf, type Place } from '../model'
+import { borders, checkpoints, findFlight, gates, PASSPORT_MIN, places, starts, terminalOf, WALK, zoneOf, type Flight, type Place } from '../model'
 import { dijkstra, nodeOf, pathTo, pathLength, type Pt } from '../router'
 import { details } from '../details'
 import { placeLabel } from '../ui'
@@ -22,13 +22,17 @@ interface Trip {
   code: string; airline: string; to: string; dep: string; gate: string; terminal: string
   board: string; close: string; schengen: boolean
   /** How to get to Orly: lines written step by step, arriving at `start`. */
-  transit: { title: string; via: Tx; lines: Tx[]; min: number }
+  transit?: { title: string; via: Tx; lines: Tx[]; min: number }
   start: string
+  /** Demo flight from the Sully app (fictional times), with a link back to the app. */
+  demo?: boolean
+  /** Fixed by the trip, or chosen on the page (demo flights). */
+  fixedStart?: boolean
 }
 const TRIPS: Record<string, Trip> = {
   U24953: {
     code: 'U2 4953', airline: 'easyJet', to: 'Milano Linate (LIN)', dep: '13:25', gate: 'B22', terminal: 'Orly 1',
-    board: '12:45', close: '12:55', schengen: true, start: 'm14',
+    board: '12:45', close: '12:55', schengen: true, start: 'm14', fixedStart: true,
     transit: {
       title: 'Filles du Calvaire → Aéroport d’Orly',
       via: tx('Métro 8 puis métro 14', 'Metro line 8, then line 14', 'Metro linea 8, poi linea 14'),
@@ -54,6 +58,15 @@ const UI = {
   close: tx('Porte fermée', 'Gate closes', 'Chiusura gate'),
   ok: tx('Arrivée estimée à la porte {a}, marge {n} min avant la fermeture.', 'Estimated arrival at the gate {a}, {n} min before it closes.', 'Arrivo stimato al gate {a}, {n} min prima della chiusura.'),
   late: tx('Arrivée estimée {a} : {n} min de retard sur la fermeture. Supprime les arrêts et dépêche-toi !', 'Estimated arrival {a}: {n} min after the gate closes. Remove stops and hurry!', 'Arrivo stimato {a}: {n} min dopo la chiusura. Togli le soste e sbrigati!'),
+  startAtAirport: tx('Je commence le parcours à', 'I start the route at', 'Inizio il percorso alle'),
+  startFrom: tx('Je pars de', 'I start from', 'Parto da'),
+  backApp: tx('Retour à Sully', 'Back to Sully', 'Torna a Sully'),
+  demoNote: tx('Vol de démonstration : compagnie, horaires et porte fictifs.', 'Demo flight: airline, times and gate are fictional.', 'Volo dimostrativo: compagnia, orari e gate fittizi.'),
+  passTitle: tx('Contrôle des passeports', 'Passport control', 'Controllo passaporti'),
+  pass1: tx('Vol hors espace Schengen : présente ton passeport (ou les sas PARAFE si ton passeport est biométrique).', 'Flight outside the Schengen area: show your passport (or use the PARAFE e-gates with a biometric passport).', 'Volo fuori dall’area Schengen: mostra il passaporto (o usa i varchi PARAFE con passaporto biometrico).'),
+  pass2: tx('Garde ta carte d’embarquement à la main, on peut te la demander.', 'Keep your boarding pass ready, you may be asked for it.', 'Tieni pronta la carta d’imbarco, potrebbero chiedertela.'),
+  toPass: tx('le contrôle des passeports', 'passport control', 'il controllo passaporti'),
+  cPass: tx('J’ai passé les passeports', 'I’m through passport control', 'Ho passato il controllo passaporti'),
   startAt: tx('Je pars de chez moi à', 'I leave home at', 'Parto da casa alle'),
   startNow: tx('Maintenant', 'Now', 'Adesso'),
   stepN: tx('Étape {i} sur {n}', 'Step {i} of {n}', 'Tappa {i} di {n}'),
@@ -80,7 +93,7 @@ const UI = {
   detour: tx('+{n} min de détour', '+{n} min detour', '+{n} min di deviazione'),
   more: tx('Voir plus d’options (autres terminaux)', 'Show more options (other terminals)', 'Mostra altre opzioni (altri terminal)'),
   stuck: tx('Si ça coince', 'If something goes wrong', 'Se qualcosa va storto'),
-  stuck1: tx('Perdu ? Les agents de l’aéroport et les points « Information » t’orientent. Dis « porte {g}, Orly 1 ».', 'Lost? Airport staff and “Information” desks will help. Say “gate {g}, Orly 1”.', 'Perso? Il personale dell’aeroporto e i punti “Information” ti aiutano. Di’ “gate {g}, Orly 1”.'),
+  stuck1: tx('Perdu ? Les agents de l’aéroport et les points « Information » t’orientent. Dis « porte {g}, {t} ».', 'Lost? Airport staff and “Information” desks will help. Say “gate {g}, {t}”.', 'Perso? Il personale dell’aeroporto e i punti “Information” ti aiutano. Di’ “gate {g}, {t}”.'),
   stuck2: tx('Pas de réseau ou plus de batterie ? Fais une capture d’écran de cette page maintenant.', 'No signal or low battery? Take a screenshot of this page now.', 'Niente rete o batteria scarica? Fai ora uno screenshot di questa pagina.'),
   stuck3: tx('Suis les panneaux « Toutes portes / All gates » pour aller à la sûreté.', 'Follow the “Toutes portes / All gates” signs to reach security.', 'Segui i cartelli “Toutes portes / All gates” per arrivare ai controlli.'),
   stuck4: tx('En retard ? Va directement à la porte, ne t’arrête nulle part.', 'Running late? Go straight to the gate, no stops.', 'In ritardo? Vai dritto al gate, senza soste.'),
@@ -88,10 +101,10 @@ const UI = {
   restart: tx('Recommencer', 'Start over', 'Ricomincia'),
   restartQ: tx('Effacer ta progression ?', 'Erase your progress?', 'Cancellare i progressi?'),
   secTitle: tx('Contrôle de sûreté {n}', 'Security check {n}', 'Controllo di sicurezza {n}'),
-  sec1: tx('Présente ta carte d’embarquement (appli easyJet) et ta carte d’identité ou ton passeport.', 'Show your boarding pass (easyJet app) and your ID card or passport.', 'Mostra la carta d’imbarco (app easyJet) e la carta d’identità o il passaporto.'),
+  sec1: tx('Présente ta carte d’embarquement (appli {a}) et ta carte d’identité ou ton passeport.', 'Show your boarding pass ({a} app) and your ID card or passport.', 'Mostra la carta d’imbarco (app {a}) e la carta d’identità o il passaporto.'),
   sec2: tx('Sors les liquides (100 ml max chacun, dans un sachet transparent) et l’ordinateur du sac.', 'Take out liquids (100 ml max each, in a clear bag) and your laptop.', 'Tira fuori i liquidi (max 100 ml ciascuno, in una busta trasparente) e il portatile.'),
   sec3: tx('Enlève ceinture, manteau, montre et vide tes poches dans le bac.', 'Remove belt, coat, watch and empty your pockets into the tray.', 'Togli cintura, cappotto, orologio e svuota le tasche nella vaschetta.'),
-  sec4: tx('Vol vers l’Italie = espace Schengen : pas de contrôle des passeports après la sûreté.', 'Flight to Italy = Schengen area: no passport control after security.', 'Volo per l’Italia = area Schengen: nessun controllo passaporti dopo la sicurezza.'),
+  sec4: tx('Vol dans l’espace Schengen : pas de contrôle des passeports après la sûreté.', 'Flight within the Schengen area: no passport control after security.', 'Volo nell’area Schengen: nessun controllo passaporti dopo la sicurezza.'),
   gate1: tx('Embarquement vers {b}, porte fermée vers {c}. Vérifie le numéro de porte sur les écrans, il peut changer.', 'Boarding around {b}, gate closes around {c}. Check the gate number on the screens, it can change.', 'Imbarco verso le {b}, chiusura gate verso le {c}. Controlla il numero del gate sugli schermi, può cambiare.'),
   gate2: tx('Garde la carte d’embarquement et la pièce d’identité à la main.', 'Keep your boarding pass and ID in your hand.', 'Tieni in mano carta d’imbarco e documento.'),
   arriveAt: tx('Arrivée à Orly vers {a}', 'Arrive at Orly around {a}', 'Arrivo a Orly verso le {a}'),
@@ -107,10 +120,10 @@ const UI = {
   doneAt: tx('Arrivé à {a}. Embarquement vers {b}, porte fermée vers {c}.', 'Arrived at {a}. Boarding around {b}, gate closes around {c}.', 'Arrivato alle {a}. Imbarco verso le {b}, chiusura gate verso le {c}.'),
   bon: tx('Bon vol vers {t} ✈️', 'Have a good flight to {t} ✈️', 'Buon volo per {t} ✈️'),
   beforeBoard: tx('Avant d’embarquer', 'Before boarding', 'Prima dell’imbarco'),
-  bb1: tx('Carte d’embarquement ouverte dans l’appli easyJet.', 'Boarding pass open in the easyJet app.', 'Carta d’imbarco aperta nell’app easyJet.'),
+  bb1: tx('Carte d’embarquement ouverte dans l’appli {a}.', 'Boarding pass open in the {a} app.', 'Carta d’imbarco aperta nell’app {a}.'),
   bb2: tx('Carte d’identité ou passeport à la main.', 'ID card or passport in hand.', 'Carta d’identità o passaporto in mano.'),
   bb3: tx('Un seul petit sac sous le siège si tu n’as pas payé de bagage cabine.', 'Only one small under-seat bag unless you paid for a cabin bag.', 'Solo una borsa piccola sotto il sedile se non hai pagato il bagaglio a mano.'),
-  bb4: tx('Écoute les annonces : easyJet appelle souvent par groupes.', 'Listen to the announcements: easyJet often boards by groups.', 'Ascolta gli annunci: easyJet spesso imbarca per gruppi.'),
+  bb4: tx('Écoute les annonces : {a} appelle souvent par groupes.', 'Listen to the announcements: {a} often boards by groups.', 'Ascolta gli annunci: {a} spesso imbarca per gruppi.'),
   restartTrip: tx('Recommencer le parcours', 'Restart the route', 'Ricomincia il percorso'),
 } satisfies Record<string, Tx>
 
@@ -148,17 +161,37 @@ const walkMinOf = (path: Pt[]) => {
 }
 const legPath = (a: Pt, b: Pt) => pathTo(dijkstra(nodeOf(a)), nodeOf(b))
 
-interface Saved { stops: { pid: number; min: number }[]; done: number; arrivedAt?: number; secMin: number; /** Planned departure from home, Paris time "HH:MM". Empty = now. */ startAt?: string }
+interface Saved { stops: { pid: number; min: number }[]; done: number; startId?: string; arrivedAt?: number; secMin: number; /** Planned departure from home, Paris time "HH:MM". Empty = now. */ startAt?: string }
 const DEFAULT: Saved = { stops: [], done: 0, secMin: 15 }
 
-type GStepKind = 'transit' | 'security' | 'stop' | 'gate'
+type GStepKind = 'transit' | 'security' | 'passport' | 'stop' | 'gate'
 interface GStep { kind: GStepKind; title: string; where?: string; path: Pt[]; walk: number; stay: number; stayEditable?: 'stop' | 'security'; stopIdx?: number; gps: Step[]; extra?: string[]; target?: Pt }
 
-const ICONS: Record<GStepKind, typeof Plane> = { transit: TrainFront, security: ShieldCheck, stop: Utensils, gate: Plane }
+const ICONS: Record<GStepKind, typeof Plane> = { transit: TrainFront, security: ShieldCheck, passport: BookUser, stop: Utensils, gate: Plane }
 const GPS_ICON = { walk: Footprints, left: CornerUpLeft, right: CornerUpRight, lift: ArrowUpDown, security: ShieldCheck, stop: Utensils, gate: Plane }
 
+const pmToHm = (ms: number) => hm(parisMin(ms))
+/** A demo flight of the app, as a guided trip. Boarding time is the one the app fixed for "my flight", if any. */
+function tripFromFlight(f: Flight): Trip {
+  const my = load<{ code: string; boardAt: number; gate?: string } | null>('myTrip', null)
+  let boardAt = my && my.code === f.code && my.boardAt > Date.now() - 3600000 ? my.boardAt : 0
+  if (!boardAt) {
+    const k = 'guideBoard:' + f.code, saved = load<number>(k, 0)
+    boardAt = saved > Date.now() - 3600000 ? saved : Date.now() + f.boardInMin * 60000
+    save(k, boardAt)
+  }
+  const gate = my && my.code === f.code && my.gate ? my.gate : f.gate
+  return { code: f.code, airline: f.airline, to: `${f.city.en} (${f.iata})`, dep: pmToHm(boardAt + 30 * 60000), gate, terminal: f.terminal,
+    board: pmToHm(boardAt), close: pmToHm(boardAt + 20 * 60000), schengen: !f.nonSchengen, start: 'm14', demo: true }
+}
+
 export default function Guide({ code }: { code: string }) {
-  const trip = TRIPS[code.replace(/\s+/g, '').toUpperCase()]
+  const trip = useMemo(() => {
+    const real = TRIPS[code.replace(/\s+/g, '').toUpperCase()]
+    if (real) return real
+    const f = findFlight(code)
+    return f ? tripFromFlight(f) : null
+  }, [code])
   if (!trip) return <main className="guide"><div className="g-card"><h2>Vol introuvable · Flight not found</h2></div></main>
   return <GuideTrip trip={trip} />
 }
@@ -176,14 +209,17 @@ function GuideTrip({ trip }: { trip: Trip }) {
   const [picker, setPicker] = useState<null | 'food' | 'shop'>(null)
   const [open, setOpen] = useState<number | null>(null)
 
-  const gate = gates.find((g) => g.name === trip.gate)!
-  const start = starts.find((x) => x.id === trip.start)!.pt
+  const gate = gates.find((g) => g.name === trip.gate) ?? gates.find((g) => g.terminal === trip.terminal)!
+  // Start point: fixed by the trip, else the one chosen here, else ?from= in the link, else the trip default.
+  const urlFrom = new URLSearchParams(window.location.search).get('from') ?? undefined
+  const startId = trip.fixedStart ? trip.start : [s.startId, urlFrom, trip.start].find((id) => starts.some((x) => x.id === id))!
+  const start = starts.find((x) => x.id === startId)!.pt
   const where = (p: Place) => `${p.terminal} · ${UI.level[lang]} ${p.l}`
 
   // --- Build the whole trip: transit, public stops, security, airside stops, gate.
   const steps = useMemo<GStep[]>(() => {
     const out: GStep[] = []
-    out.push({ kind: 'transit', title: trip.transit.title, where: trip.transit.via[lang], path: [], walk: trip.transit.min, stay: 0, gps: [], extra: trip.transit.lines.map((l) => l[lang]), target: start })
+    if (trip.transit) out.push({ kind: 'transit', title: trip.transit.title, where: trip.transit.via[lang], path: [], walk: trip.transit.min, stay: 0, gps: [], extra: trip.transit.lines.map((l) => l[lang]), target: start })
     let at: Pt = start
     const goTo = (target: Pt, label: string) => { const p = legPath(at, target); at = target; return { path: p, gps: gpsOf(p, label, lang), walk: walkMinOf(p) } }
     const chosen = s.stops.map((x, i) => ({ ...x, i, place: places.find((p) => p.pid === x.pid)! })).filter((x) => x.place)
@@ -199,14 +235,23 @@ function GuideTrip({ trip }: { trip: Trip }) {
     const cp = checkpoints.filter((c) => c.terminal === trip.terminal).map((c) => ({ c, d: fromHere.dist[nodeOf(c)] + toGate.dist[nodeOf(c)] })).filter((x) => isFinite(x.d)).sort((a, b) => a.d - b.d)[0]?.c ?? checkpoints[0]
     const gs = goTo(cp, UI.toSec[lang])
     out.push({ kind: 'security', title: fill(UI.secTitle[lang], { n: cp.name }), where: `${cp.terminal} · ${UI.level[lang]} ${cp.l}`, ...gs, stay: s.secMin, stayEditable: 'security', target: cp,
-      extra: [UI.sec1[lang], UI.sec2[lang], UI.sec3[lang], ...(trip.schengen ? [UI.sec4[lang]] : [])] })
+      extra: [fill(UI.sec1[lang], { a: trip.airline }), UI.sec2[lang], UI.sec3[lang], ...(trip.schengen ? [UI.sec4[lang]] : [])] })
+    // Non-Schengen: passport control right after security (desk of the gate's terminal that adds the least walking).
+    if (!trip.schengen) {
+      const fa = dijkstra(nodeOf(at))
+      const desk = borders.filter((b) => b.terminal === trip.terminal).map((b) => ({ b, d: fa.dist[nodeOf(b)] + toGate.dist[nodeOf(b)] })).filter((x) => isFinite(x.d)).sort((a, b) => a.d - b.d)[0]?.b
+      if (desk) {
+        const gp = goTo(desk, UI.toPass[lang])
+        out.push({ kind: 'passport', title: UI.passTitle[lang], where: `${trip.terminal} · ${UI.level[lang]} ${desk.l}`, ...gp, stay: PASSPORT_MIN, target: desk, extra: [UI.pass1[lang], UI.pass2[lang]] })
+      }
+    }
     air.forEach(stopStep)
     const gg = goTo(gate, fill(UI.toGate[lang], { g: trip.gate }))
     out.push({ kind: 'gate', title: `${UI.gate[lang]} ${trip.gate}`, where: `${trip.terminal} · ${UI.level[lang]} ${gate.l}`, ...gg, stay: 0, target: gate,
       extra: [fill(UI.gate1[lang], { b: trip.board, c: trip.close }), UI.gate2[lang]] })
     return out
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [s.stops, s.secMin, trip.code, lang])
+  }, [s.stops, s.secMin, trip.code, lang, startId])
 
   // --- Clock: planned time at each step, from now.
   const now = nowMin()
@@ -259,13 +304,13 @@ function GuideTrip({ trip }: { trip: Trip }) {
       return { p, air, detour: Math.max(0, Math.round(extra / WALK / 60)), d: details(p) }
     }).filter((o) => isFinite(o.detour) && (o.air ? behindOwn(o.p) : onPath.has(o.p.terminal as ReturnType<typeof terminalOf>) && o.detour <= 8)).sort((a, b) => a.detour - b.detour)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [trip.code, secPt.x, secPt.y])
+  }, [trip.code, secPt.x, secPt.y, startId])
 
   const addStop = (p: Place) => { set((x) => ({ ...x, stops: [...x.stops, { pid: p.pid, min: details(p).stayMin }] })); setPicker(null) }
   const confirm = () => { if (cur >= steps.length - 1) set((x) => ({ ...x, done: steps.length, arrivedAt: Date.now() })); else set((x) => ({ ...x, done: x.done + 1 })); setOpen(null); window.scrollTo({ top: 0, behavior: 'smooth' }) }
 
   const langBar = (
-    <div className="g-lang">{(['en', 'it', 'fr'] as GL[]).map((l) => <button key={l} className={l === lang ? 'on' : ''} onClick={() => setLang(l)}>{l.toUpperCase()}</button>)}</div>
+    <div className="g-lang">{trip.demo && <a className="g-home" href="/"><ChevronLeft size={16} /> {T('backApp')}</a>}{(['en', 'it', 'fr'] as GL[]).map((l) => <button key={l} className={l === lang ? 'on' : ''} onClick={() => setLang(l)}>{l.toUpperCase()}</button>)}</div>
   )
 
   if (finished) return (
@@ -279,18 +324,19 @@ function GuideTrip({ trip }: { trip: Trip }) {
       </section>
       <div className="g-card">
         <h3>{T('beforeBoard')}</h3>
-        <ul className="g-list"><li>{T('bb1')}</li><li>{T('bb2')}</li><li>{T('bb3')}</li><li>{T('bb4')}</li></ul>
+        <ul className="g-list"><li>{T('bb1', { a: trip.airline })}</li><li>{T('bb2')}</li><li>{T('bb3')}</li><li>{T('bb4', { a: trip.airline })}</li></ul>
       </div>
       <button className="g-reset" onClick={() => set(() => ({ ...DEFAULT }))}><RotateCcw size={16} /> {T('restartTrip')}</button>
     </main>
   )
 
-  const confirmLabel = st.kind === 'gate' ? T('cArrived', { g: trip.gate }) : st.kind === 'transit' ? T('cOrly') : st.kind === 'security' ? T('cSec') : T('cNext')
+  const confirmLabel = st.kind === 'gate' ? T('cArrived', { g: trip.gate }) : st.kind === 'transit' ? T('cOrly') : st.kind === 'security' ? T('cSec') : st.kind === 'passport' ? T('cPass') : T('cNext')
   return (
     <main className="guide">
       {langBar}
       <section className="g-hero">
         <div className="g-flight"><Plane size={18} /> {trip.airline} {trip.code} → {trip.to}</div>
+        {trip.demo && <div className="g-demo">{T('demoNote')}</div>}
         <div className="g-gate"><span>{T('gate')}</span><b>{trip.gate}</b><span>{trip.terminal}</span></div>
         <div className="g-times">
           <div><small>{T('dep')}</small><b>{trip.dep}</b></div>
@@ -298,7 +344,12 @@ function GuideTrip({ trip }: { trip: Trip }) {
           <div><small>{T('close')}</small><b>{trip.close}</b></div>
         </div>
         {s.done === 0 && (
-          <StartTime value={s.startAt} now={now} label={T('startAt')} nowLabel={T('startNow')} onChange={(v) => set((x) => ({ ...x, startAt: v }))} />
+          <StartTime value={s.startAt} now={now} label={trip.transit ? T('startAt') : T('startAtAirport')} nowLabel={T('startNow')} onChange={(v) => set((x) => ({ ...x, startAt: v }))} />
+        )}
+        {s.done === 0 && !trip.fixedStart && (
+          <div className="g-from"><span>{T('startFrom')}</span>
+            <div className="g-quick">{starts.map((x) => <button key={x.id} className={x.id === startId ? 'on' : ''} onClick={() => set((y) => ({ ...y, startId: x.id, stops: [] }))}>{x.label[lang === 'it' ? 'en' : lang]}</button>)}</div>
+          </div>
         )}
         <div className={'g-margin ' + (margin >= 10 ? 'ok' : margin >= 0 ? 'tight' : 'late')}>
           <Clock size={16} /> {margin >= 0 ? T('ok', { a: hm(arrival), n: margin }) : T('late', { a: hm(arrival), n: -margin })}
@@ -381,7 +432,7 @@ function GuideTrip({ trip }: { trip: Trip }) {
 
       <section className="g-card">
         <h3>{T('stuck')}</h3>
-        <ul className="g-list"><li>{T('stuck1', { g: trip.gate })}</li><li>{T('stuck2')}</li><li>{T('stuck3')}</li><li>{T('stuck4')}</li></ul>
+        <ul className="g-list"><li>{T('stuck1', { g: trip.gate, t: trip.terminal })}</li><li>{T('stuck2')}</li><li>{T('stuck3')}</li><li>{T('stuck4')}</li></ul>
         <p className="hint">{T('note')}</p>
         <button className="g-reset" onClick={() => { if (ask(T('restartQ'))) set(() => ({ ...DEFAULT })) }}><RotateCcw size={16} /> {T('restart')}</button>
       </section>

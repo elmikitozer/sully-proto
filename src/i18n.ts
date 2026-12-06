@@ -1,5 +1,7 @@
 import type { Lang } from './model'
 const T = {
+  guideLink: { fr: 'Parcours guidé, étape par étape', en: 'Guided route, step by step' },
+  guideLinkSub: { fr: 'Sans géoloc : tu confirmes chaque étape, arrêts manger et shopping, horaires ajustables. FR · EN · IT', en: 'No GPS needed: confirm each step, food and shop stops, adjustable times. EN · FR · IT' },
   tagline: { fr: 'Votre chemin jusqu’à la porte, sans stress.', en: 'Your way to the gate, stress-free.' },
   flightLabel: { fr: 'Votre numéro de vol', en: 'Your flight number' },
   flightPh: { fr: 'ex. SL 1204…', en: 'e.g. SL 1204…' },

@@ -495,3 +495,11 @@ input, select, a { touch-action: manipulation }
 .g-quick { display: flex; gap: 6px; flex-wrap: wrap }
 .g-quick button { background: none; border: 1px solid rgba(255,255,255,.35); color: #fff; border-radius: 999px; padding: 6px 12px; font-size: 13px; min-height: 36px }
 .g-quick .on { background: #fff; color: var(--asphalt); border-color: #fff }
+.g-lang { align-items: center }
+.g-home { margin-right: auto; display: inline-flex; align-items: center; gap: 4px; color: var(--ink); font-weight: 600; text-decoration: none; min-height: 40px }
+.g-demo { font-size: 12px; color: #aab }
+.g-from { display: flex; flex-direction: column; gap: 8px; background: rgba(255,255,255,.08); border-radius: var(--r-md); padding: 10px 12px; font-weight: 600; font-size: 15px }
+.g-ico.passport { background: var(--k-security); color: #fff }
+.guide-link { display: flex; gap: 12px; align-items: center; border: 1px solid var(--line); background: var(--card-2); border-radius: var(--r-md); padding: 12px 14px; color: var(--ink); text-decoration: none; min-height: 56px }
+.guide-link span { display: flex; flex-direction: column; gap: 2px }
+.guide-link small { color: var(--muted); font-size: 13px }
