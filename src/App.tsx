@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowUpDown, BookUser, ChevronLeft, Volume2, VolumeX, CornerUpLeft, CornerUpRight, Footprints, Pause, Play, Plane, ShieldCheck, SkipBack, SkipForward, Sparkles } from 'lucide-react'
+import { ListChecks, ArrowUpDown, BookUser, ChevronLeft, Volume2, VolumeX, CornerUpLeft, CornerUpRight, Footprints, Pause, Play, Plane, ShieldCheck, SkipBack, SkipForward, Sparkles } from 'lucide-react'
 import MapView, { splitByLevel } from './MapView'
 import { findFlight, placeById, places, plan, routeToPlace, starts, STOP_MIN, WALK, type Flight, type Lang, type Plan, type PlaceKind, type StopKind } from './model'
 import { t } from './i18n'
@@ -18,8 +18,8 @@ import Explore from './screens/Explore'
 import Place, { placeMarkerKind } from './screens/Place'
 import MyFlight from './screens/MyFlight'
 
-type StepKind = 'walk' | 'left' | 'right' | 'lift' | 'security' | 'stop' | 'gate'
-interface Step { kind: StepKind; text: string; sub?: string; level: number; path: Pt[]; leg: number }
+export type StepKind = 'walk' | 'left' | 'right' | 'lift' | 'security' | 'stop' | 'gate'
+export interface Step { kind: StepKind; text: string; sub?: string; level: number; path: Pt[]; leg: number }
 type Marker = { p: Pt; kind: 'start' | 'security' | 'stop' | 'gate'; label?: string }
 
 /** Split a same-level polyline into straight runs: a new run starts at every turn sharper than 30°. */
@@ -54,7 +54,7 @@ function landmarkNear(p: Pt, lang: Lang): string | undefined {
 }
 
 /** Walk + turn + lift steps for one leg, split wherever the path turns or changes level. */
-function walkSteps(path: Pt[], target: string, leg: number, lang: Lang): Step[] {
+export function walkSteps(path: Pt[], target: string, leg: number, lang: Lang): Step[] {
   const out: Step[] = []
   const parts = splitByLevel(path)
   parts.forEach((seg, si) => {
@@ -211,7 +211,7 @@ export default function App() {
           onBack={() => back({ screen: 'place', pid: place.pid, from: startId })} />
       )}
       {screen === 'trip' && flight && thePlan && basePlan && (
-        <Trip dir={dir} lang={lang} flight={flight} plan={thePlan} base={basePlan} boardAt={flightBoardAt} stopKind={stopKind} setStopKind={setStopKind} startPt={start.pt} startLabel={start.label[lang]}
+        <Trip dir={dir} lang={lang} flight={flight} plan={thePlan} base={basePlan} boardAt={flightBoardAt} stopKind={stopKind} setStopKind={setStopKind} startPt={start.pt} startId={startId} startLabel={start.label[lang]}
           onStart={() => navigate({ ...route, screen: 'nav', code: flight.code, from: startId })} onBack={() => back({ screen: 'home' })} />
       )}
       {screen === 'nav' && flight && thePlan && (
@@ -239,8 +239,8 @@ function LevelTabs({ levels, level, setLevel, lang }: { levels: number[]; level:
   )
 }
 
-function Trip({ dir, lang, flight, plan: p, base, boardAt, stopKind, setStopKind, startPt, startLabel, onStart, onBack }: {
-  dir: string; lang: Lang; flight: Flight; plan: Plan; base: Plan; boardAt: number; stopKind?: StopKind; setStopKind: (k?: StopKind) => void; startPt: Pt; startLabel: string; onStart: () => void; onBack: () => void
+function Trip({ dir, lang, flight, plan: p, base, boardAt, stopKind, setStopKind, startPt, startId, startLabel, onStart, onBack }: {
+  dir: string; lang: Lang; flight: Flight; plan: Plan; base: Plan; boardAt: number; stopKind?: StopKind; setStopKind: (k?: StopKind) => void; startPt: Pt; startId: string; startLabel: string; onStart: () => void; onBack: () => void
 }) {
   const levels = [...new Set(p.legs.flatMap((l) => l.path.map((q) => q.l)))].sort((a, b) => a - b)
   const [level, setLevel] = useState(p.gate.l)
@@ -276,6 +276,7 @@ function Trip({ dir, lang, flight, plan: p, base, boardAt, stopKind, setStopKind
           <li><span className="tl-dot gate"><Plane size={12} /></span><div><b>{t(lang, 'gate')} {flight.gate}</b></div></li>
         </ol>
         <p className="hint">{t(lang, 'chosenBecause')}{p.alternatives[0] ? ` ${t(lang, 'other')} : ${p.alternatives[0].p.name} (${p.alternatives[0].total} min).` : ''}</p>
+        <a className="guide-link" href={`/parcours/${encodeURIComponent(flight.code.replace(/\s+/g, ''))}?from=${startId}`}><ListChecks size={18} aria-hidden /> <span><b>{t(lang, 'guideLink')}</b><small>{t(lang, 'guideLinkSub')}</small></span></a>
         <h3 className="sub-h">{t(lang, 'addStop')}</h3>
         <div className="chips">
           <button className={!stopKind ? 'on' : ''} onClick={() => setStopKind(undefined)}>{t(lang, 'none')}</button>
