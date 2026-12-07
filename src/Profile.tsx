@@ -1,4 +1,5 @@
 // "Who's travelling?": the profile question, as a grid of choices (onboarding, home card) and a sheet to change it.
+import { useScrollLock } from './scrollLock'
 import { Accessibility, Baby, Briefcase, HeartHandshake, Sparkles, UserRound, X, type LucideIcon } from 'lucide-react'
 import { PROFILE_IDS, PROFILES, type ProfileId } from './profile'
 import type { Lang } from './model'
@@ -24,6 +25,7 @@ export function ProfileChoices({ lang, value, onPick }: { lang: Lang; value: Pro
 }
 
 export function ProfileSheet({ lang, value, onPick, onClose }: { lang: Lang; value: ProfileId | null; onPick: (id: ProfileId) => void; onClose: () => void }) {
+  useScrollLock()
   return (
     <div className="modal" role="dialog" aria-modal="true" aria-label={t(lang, 'profileQ')} onClick={onClose}>
       <section className="modal-sheet" onClick={(e) => e.stopPropagation()}>

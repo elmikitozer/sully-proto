@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Mic } from 'lucide-react'
 import { places, type Lang, type Place, type PlaceKind } from './model'
-import { schedule } from './flights-data'
+import { programme, schedule } from './flights-data'
 import { t } from './i18n'
 import { haptic } from './ui'
 
@@ -105,7 +105,7 @@ export function spokenSearch(text: string, matches: (p: Place, q: string) => boo
 /** A flight number said aloud ("Vueling 80 80", "T O 47 58") → its code in the day's programme, when it is there. */
 export function spokenFlight(text: string): string {
   const n = norm(text), digits = n.replace(/\D/g, '')
-  const airline = schedule.find((f) => n.includes(norm(f.airline)))
+  const airline = [...schedule, ...programme].find((f) => n.includes(norm(f.airline)))
   if (digits.length >= 2) {
     const same = schedule.filter((f) => f.code.replace(/^\S+\s*/, '').replace(/^0+/, '') === digits.replace(/^0+/, ''))
     const hit = same.find((f) => f.airline === airline?.airline || n.replace(/ /g, '').startsWith(f.code.slice(0, 2).toLowerCase())) ?? (same.length === 1 ? same[0] : undefined)

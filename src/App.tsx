@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Bus, Car, CarTaxiFront, ExternalLink, Navigation, TrainFront, ListChecks, Luggage, MapPin, Plus, X, ArrowUpDown, BookUser, ChevronLeft, Volume2, VolumeX, CornerUpLeft, CornerUpRight, Footprints, Pause, Play, Plane, ShieldCheck, SkipBack, SkipForward, Sparkles } from 'lucide-react'
 import MapView, { splitByLevel } from './MapView'
 import { BAGDROP_CLOSES_BEFORE_DEP_MIN, BAGDROP_MIN, DEFAULT_START, findFlight, isGate, placeById, places, plan, positionOf, routeToPlace, withHome, saveCustomFlight, MAX_STOPS, STOP_KINDS, WALK, type CustomFlight, type Flight, type Lang, type Place as PlaceT, type Plan, type PlanOpts, type PlaceKind, type StopKind } from './model'
-import { BOARD_BEFORE_MIN } from './flights-data'
+import { BOARD_BEFORE_MIN, setLiveSchedule, type Sched } from './flights-data'
 import { details } from './details'
 import { chosenProfile, profile, setProfile, type ProfileId } from './profile'
 import { positionLabel, positionShort } from './Position'
@@ -181,7 +181,17 @@ export default function App() {
 
   // The URL is the source of truth for which flight / place, start point and stop are shown.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const baseFlight = useMemo(() => (route.code ? findFlight(route.code) ?? null : null), [route.code, customVer])
+  // Live departures: the flights API answers with the airport board when a key is set in Vercel (else the programme stays).
+  const [liveVer, setLiveVer] = useState(0)
+  const [liveTried, setLiveTried] = useState(false) // a link to a flight only the live board knows waits for it
+  useEffect(() => {
+    const load = () => fetch('/api/flights?board=1').then((r) => (r.ok ? r.json() : null))
+      .then((j: { live?: boolean; board?: Sched[] } | null) => { if (j?.live && j.board?.length) { setLiveSchedule(j.board); setLiveVer((v) => v + 1) } }).catch(() => {}).finally(() => setLiveTried(true))
+    load()
+    const id = setInterval(load, 15 * 60000) // the API itself refreshes at most hourly
+    return () => clearInterval(id)
+  }, [])
+  const baseFlight = useMemo(() => (route.code ? findFlight(route.code) ?? null : null), [route.code, customVer, liveVer])
   // Memoised so the (expensive) route is only recomputed when the flight or its gate really changes.
   const flight = useMemo(() => (baseFlight ? withGate(baseFlight, trip) : null), [baseFlight, trip])
   const place = route.pid != null ? placeById(route.pid) ?? null : null
@@ -192,10 +202,10 @@ export default function App() {
 
   // A link to an unknown flight / place lands on home (with the error for flights).
   useEffect(() => {
-    if (!broken) return
+    if (!broken || (route.code && !liveTried)) return
     if (route.code) { setErr(true); setQuery(route.code) }
     navigate({ screen: 'home' }, { replace: true })
-  }, [broken, route, navigate])
+  }, [broken, route, navigate, liveTried])
   // The flight you opened becomes "your flight" (home card + My flight tab).
   // Boarding time is fixed the first time the flight is opened, so countdowns survive reloads.
   useEffect(() => {
@@ -213,7 +223,7 @@ export default function App() {
   }, [now, trip])
 
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const myBase = useMemo(() => (trip ? findFlight(trip.code) ?? null : null), [trip?.code, customVer])
+  const myBase = useMemo(() => (trip ? findFlight(trip.code) ?? null : null), [trip?.code, customVer, liveVer])
   const myFlight = useMemo(() => (myBase ? withGate(myBase, trip) : null), [myBase, trip])
   const boardAt = trip && myFlight ? trip.boardAt : null
   const flightBoardAt = flight && trip?.code === flight.code ? trip.boardAt : flight ? nowMs() + flight.boardInMin * 60000 : 0
@@ -221,6 +231,17 @@ export default function App() {
   /** The traveller types the gate shown on the airport screens. */
   const setGate = (g: string) => { if (!trip || !myFlight || !isGate(g) || g === myFlight.gate) return; setTrip({ ...trip, gate: g, prevGate: myFlight.gate }) }
   const ackGate = () => trip && setTrip({ ...trip, prevGate: undefined })
+  // Live board: a gate published or changed by the airport updates the trip by itself (AssistantToasts then alerts).
+  useEffect(() => {
+    if (!trip || !myBase || trip.code !== myBase.code) return
+    if (myBase.gateSim) { if (!trip.simSeen && !trip.gate) setTrip({ ...trip, simSeen: true }); return }
+    if (!myBase.live || myBase.gate === trip.liveGate) return
+    const shown = trip.gate ?? (trip.simSeen ? undefined : myBase.gate)
+    const first = !trip.liveGate
+    if (shown === myBase.gate) { setTrip({ ...trip, gate: myBase.gate, liveGate: myBase.gate }); return } // nothing new for the traveller
+    setTrip({ ...trip, gate: myBase.gate, liveGate: myBase.gate, prevGate: !first && shown ? shown : undefined })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [myBase])
   // Leaving from an address: the airport part starts where that transport drops you (it depends on the terminal).
   const start = positionOf(startId, flight?.terminal ?? place?.terminal) ?? positionOf(DEFAULT_START)!
   const homePos = positionOf(homeStart, myFlight?.terminal) ?? positionOf(DEFAULT_START)!
@@ -284,7 +305,7 @@ export default function App() {
           </div>
         </header>
       )}
-      <div key={profId ?? 'none'} className="screens">
+      <div key={`${profId ?? 'none'}:${liveVer}`} className="screens">
       {screen === 'home' && (
         <Home dir={dir} lang={lang} query={query} setQuery={(q) => { setQuery(q); setErr(false) }} err={err} pos={homePos} setStart={(id) => { setHomeStart(id); setHere(null) }} submit={(c) => submit(c)} onCustom={addCustom}
           current={myFlight} boardAt={boardAt} plan={myPlan} trip={trip} progress={myProg} onAckGate={ackGate} profile={profId} onProfile={pickProfile} onProfileEdit={() => setProfOpen(true)}
@@ -380,7 +401,8 @@ function Trip({ dir, lang, flight, plan: p, base, boardAt, setStops, planOpts, s
         <div className="grab" aria-hidden />
         <div className="trip-head">
           <div>
-            <div className="muted">{flight.code} · {flight.custom ? t(lang, 'yourFlight') : flight.city[lang]}{flight.dep && !flight.custom ? ` · ${t(lang, 'departs', { t: flight.dep })}` : ''}</div>
+            <div className="muted">{flight.code} · {flight.custom ? t(lang, 'yourFlight') : flight.city[lang]}{flight.dep && !flight.custom ? ` · ${t(lang, 'departs', { t: flight.dep })}` : ''}{flight.revised ? <b className="warn"> → {flight.revised}</b> : null}</div>
+            {flight.cancelled && <div className="warn">{t(lang, 'flightCancelled')}</div>}
             <h2 className="sheet-title">{flight.terminal} · {t(lang, 'gate')} {flight.gate}</h2>
             <div className="muted">{t(lang, 'boarding')} {hhmm(board)} ({t(lang, 'inMin', { n: inMin })})</div>
           </div>
@@ -404,7 +426,7 @@ function Trip({ dir, lang, flight, plan: p, base, boardAt, setStops, planOpts, s
         {p.airside
           ? <p className="hint">{t(lang, 'airsideStart')}</p>
           : <p className="hint">{t(lang, 'chosenBecause')}{p.alternatives[0] ? ` ${t(lang, 'other')} : ${p.alternatives[0].p.name} (${p.alternatives[0].total} min).` : ''}</p>}
-        {flight.gateSim && <p className="hint">{t(lang, 'gateSimNote')}</p>}
+        {flight.gateSim && <p className="hint">{t(lang, flight.live ? 'gateSimLive' : 'gateSimNote')}</p>}
         <button className="profline" onClick={onProfileEdit}>
           <ProfIcon size={18} aria-hidden />
           <span><b>{profId ? t(lang, 'profileFor', { p: prof.label[lang] }) : t(lang, 'profileAsk')}</b><small>{prof.effect[lang]}</small></span>

@@ -22,7 +22,11 @@ export function phaseAt(now: number, m: Milestones): Phase {
 }
 
 // --- "My flight": code, boarding time (fixed once, survives reloads), gate changes ---
-export interface MyTrip { code: string; boardAt: number; gate?: string; prevGate?: string }
+export interface MyTrip {
+  code: string; boardAt: number; gate?: string; prevGate?: string
+  /** Live board: last gate it published for this flight, and whether the traveller has seen a simulated gate before it. */
+  liveGate?: string; simSeen?: boolean
+}
 
 export function useMyTrip() {
   const [trip, setTripState] = useState<MyTrip | null>(() => load<MyTrip | null>('myTrip', null))
@@ -51,10 +55,10 @@ export function notify(title: string, body: string) {
 
 /** Fetch the mock API once to show a "live" badge; the app works without it. */
 export function useApiStatus() {
-  const [updatedAt, setUpdatedAt] = useState<string | null>(null)
+  const [updatedAt, setUpdatedAt] = useState<{ at: string; live: boolean } | null>(null)
   useEffect(() => {
     let alive = true
-    fetch('/api/flights').then((r) => (r.ok ? r.json() : null)).then((j) => { if (alive && j?.updatedAt) setUpdatedAt(j.updatedAt) }).catch(() => {})
+    fetch('/api/flights').then((r) => (r.ok ? r.json() : null)).then((j) => { if (alive && j?.updatedAt) setUpdatedAt({ at: j.updatedAt, live: !!j.live }) }).catch(() => {})
     return () => { alive = false }
   }, [])
   return updatedAt
