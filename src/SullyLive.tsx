@@ -6,7 +6,7 @@
 import { useEffect, useRef } from 'react'
 import { SullyDog } from './Sully'
 
-export type Clip = 'idle' | 'talk' | 'wave' | 'jump' | 'wink' | 'run'
+export type Clip = 'idle' | 'talk' | 'wave' | 'jump' | 'wink' | 'run' | 'arrive' | 'sleep' | 'sleeping'
 /** Size of each clip in file pixels (one half of the stacked file). */
 const CLIPS: Record<Clip, { w: number; h: number; loop?: boolean }> = {
   idle: { w: 350, h: 370, loop: true },
@@ -15,6 +15,9 @@ const CLIPS: Record<Clip, { w: number; h: number; loop?: boolean }> = {
   jump: { w: 322, h: 348 },
   wink: { w: 356, h: 384 },
   run: { w: 404, h: 338, loop: true },
+  arrive: { w: 442, h: 376 },   // trots in, slows down and sits (follows the run)
+  sleep: { w: 516, h: 374 },    // yawns, lies down, falls asleep
+  sleeping: { w: 516, h: 374, loop: true }, // same crop as sleep, breathing loop
 }
 const FILE_DOG = 300 // height of the sitting dog, in file pixels
 
@@ -36,6 +39,8 @@ function setupGL(canvas: HTMLCanvasElement) {
 }
 
 const videos = new Map<Clip, HTMLVideoElement>()
+/** Start downloading clips before they are shown (e.g. the sitting clips while Sully runs in). */
+export function preloadClips(cs: Clip[]) { for (const c of cs) video(c).load() }
 function video(c: Clip) {
   let v = videos.get(c)
   if (!v) {

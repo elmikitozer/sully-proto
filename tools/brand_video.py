@@ -1,7 +1,7 @@
 """Turn an AI video clip of Sully on a green background into a "stacked alpha" MP4 for the app:
 colour on top, transparency mask (white = dog) below, in one ordinary H.264 file that every browser
 plays, iPhone included. src/AlphaVideo.tsx puts the two halves back together on a canvas (WebGL).
-Usage: python3 tools/brand_video.py <clip.mp4> <out.mp4> [--loop] [--scale 0.36] [--from 0] [--to 121]
+Usage: python3 tools/brand_video.py <clip.mp4> <out.mp4> [--loop] [--scale 0.36] [--from 0] [--to 121] [--box x0,y0,x1,y1]
 --loop keeps only the most seamless loop inside the clip. Needs ffmpeg, numpy, pillow."""
 import sys, glob, subprocess, tempfile, argparse
 import numpy as np
@@ -11,6 +11,7 @@ ap = argparse.ArgumentParser()
 ap.add_argument('src'); ap.add_argument('out')
 ap.add_argument('--loop', action='store_true'); ap.add_argument('--scale', type=float, default=0.36)
 ap.add_argument('--from', dest='a', type=int, default=0); ap.add_argument('--to', dest='b', type=int, default=10**6)
+ap.add_argument('--box', help='x0,y0,x1,y1: force the crop (two clips that must line up, e.g. sleep + sleeping)')
 o = ap.parse_args()
 
 tmp = tempfile.mkdtemp()
@@ -32,7 +33,7 @@ if o.loop:
     K = K[i:j]; print(f'loop {i}..{j} diff {d:.1f}')
 A = np.max(np.stack([m for _, m in K]), 0) > 30
 ys, xs = np.nonzero(A)
-x0, y0, x1, y1 = max(xs.min() - 8, 0), max(ys.min() - 8, 0), xs.max() + 8, ys.max() + 8
+x0, y0, x1, y1 = map(int, o.box.split(',')) if o.box else (max(xs.min() - 8, 0), max(ys.min() - 8, 0), xs.max() + 8, ys.max() + 8)
 # One fixed scale for every clip, so the dog keeps the same size from one clip to the next.
 H = round((y1 - y0) * o.scale); H += H % 2; W = round((x1 - x0) * o.scale); W += W % 2
 out = tempfile.mkdtemp()

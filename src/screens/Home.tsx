@@ -1,6 +1,6 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { RunIn, SullyDog, SullySays } from '../Sully'
-import { SullyLive } from '../SullyLive'
+import { SullyLive, preloadClips } from '../SullyLive'
 import { ArrowUpRight, Search } from 'lucide-react'
 import { findFlight, gates, parseHm, suggestedFlights, type CustomFlight, type Flight, type Lang, type Plan, type Position } from '../model'
 import { BOARD_BEFORE_MIN, SCHEDULE_DATE } from '../flights-data'
@@ -29,6 +29,7 @@ interface Props {
 const inText = (lang: Lang, min: number) => t(lang, 'inMin', { n: min })
 
 export default function Home({ dir, lang, query, setQuery, err, pos, setStart, submit, onCustom, current, boardAt, plan, trip, progress, onAckGate, ideas, onContinue, onShortcut, profile, onProfile, onProfileEdit, here, rewards }: Props) {
+  useEffect(() => preloadClips(['arrive', 'wave', 'talk', 'idle']), [])
   const now = useNow(5000)
   const mins = boardAt ? Math.max(0, Math.round((boardAt - now) / 60000)) : 0
   const phase = boardAt && plan ? phaseAt(now, milestones(boardAt, plan)) : null
@@ -54,7 +55,7 @@ export default function Home({ dir, lang, query, setQuery, err, pos, setStart, s
         </button>
       ) : (
         <section className="welcome">
-          <RunIn duration={1700} runner={<SullyLive sequence={['run']} size={112} tap={[]} />}><SullySays text={t(lang, 'tagline')} dog={<SullyLive sequence={['wave', 'talk', 'idle']} size={130} />} /></RunIn>
+          <RunIn duration={1400} runner={<SullyLive sequence={['run']} size={112} tap={[]} />}><SullySays text={t(lang, 'tagline')} dog={<SullyLive sequence={['arrive', 'wave', 'talk', 'idle']} size={130} />} /></RunIn>
         </section>
       )}
 

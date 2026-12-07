@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { SullyDog } from '../Sully'
+import { SullyLive } from '../SullyLive'
 import { Bell, BellRing, Check, Clock, FastForward, Navigation, PlaneTakeoff, RotateCcw, Shuffle, Trash2, TriangleAlert } from 'lucide-react'
 import { isGate, type Flight, type Lang, type Plan } from '../model'
 import { t } from '../i18n'
@@ -57,7 +57,7 @@ export default function MyFlight({ dir, lang, flight, plan, boardAt, trip, progr
   const [perm, setPerm] = useState(() => (typeof Notification !== 'undefined' ? Notification.permission : 'denied'))
   if (!flight || !boardAt) return (
     <main className="myflight screen empty" data-dir={dir}>
-      <div className="empty-art"><SullyDog mood="sleep" size={210} /></div>
+      <div className="empty-art"><SullyLive sequence={['sleep', 'sleeping']} size={150} tap={[]} /></div>
       <h1>{t(lang, 'noFlightTitle')}</h1>
       <p className="muted">{t(lang, 'noFlightBody')}</p>
       <button className="primary" onClick={onAdd}>{t(lang, 'addFlight')}</button>
