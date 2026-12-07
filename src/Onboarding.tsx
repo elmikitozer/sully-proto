@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Lockup, SullyDog, SullyRun, SullySays, Wordmark, type Mood } from './Sully'
+import { Lockup, SullyDog, SullySays, Wordmark, type Mood } from './Sully'
 import type { Lang } from './model'
 import type { ProfileId } from './profile'
 import { ProfileChoices } from './Profile'
@@ -35,7 +35,7 @@ export default function Onboarding({ lang, setLang, profile, onProfile, onDone }
         </div>
       ) : (
         <div key={i} className="onb-slide">
-          <div className="onb-art">{s.mood === 'logo' ? <Lockup size={210} /> : s.mood === 'trot' ? <div className="run-across"><SullyRun size={120} /></div> : <SullyDog mood={s.mood} size={170} />}</div>
+          <div className="onb-art">{s.mood === 'logo' ? <Lockup size={210} /> : <SullyDog mood={s.mood} size={170} />}</div>
           <h1>{t(lang, s.title)}</h1>
           <p>{t(lang, s.body)}</p>
         </div>
