@@ -2,10 +2,32 @@
    The dog is cut out of the flat logo image in two layers (body, tail; see tools/brand_assets.py),
    so the tail can wag on its own. Everything else is a move of the whole dog: breathing, hops, a tilt. */
 
-export type Mood = 'idle' | 'happy' | 'think' | 'sleep' | 'alert'
+export type Mood = 'idle' | 'happy' | 'think' | 'alert' | Pose
+type Pose = 'talk' | 'trot' | 'point' | 'proud' | 'sleep'
 
-/** The dog alone. `size` is its height in px. */
+// Extra poses drawn from the logo (data/brand/poses, cleaned by tools/brand_poses.py): one flat image each,
+// file width × height, and how tall each stands next to the sitting dog of the logo.
+const POSES: Record<Pose, { file: string; w: number; h: number; k: number }> = {
+  talk: { file: 'wave', w: 360, h: 434, k: 1 },
+  trot: { file: 'trot', w: 360, h: 336, k: 0.8 },
+  point: { file: 'point', w: 360, h: 427, k: 1 },
+  proud: { file: 'proud', w: 360, h: 507, k: 1.05 },
+  sleep: { file: 'sleep', w: 360, h: 225, k: 0.56 },
+}
+
+/** The dog alone. `size` is the height of the sitting dog in px; other poses keep the same scale. */
 export function SullyDog({ mood = 'idle', size = 120, className = '' }: { mood?: Mood; size?: number; className?: string }) {
+  const pose = POSES[mood as Pose]
+  if (pose) {
+    const h = Math.round(size * pose.k)
+    return (
+      <span className={`sully-dog pose ${mood} ${className}`} style={{ height: h, width: Math.round((h * pose.w) / pose.h) }} aria-hidden>
+        <span className="sd-shadow" />
+        <span className="sd-move"><img src={`/brand/dog-${pose.file}.webp`} alt="" draggable={false} /></span>
+        {mood === 'sleep' && <span className="sd-z"><i>z</i><i>z</i><i>z</i></span>}
+      </span>
+    )
+  }
   return (
     <span className={`sully-dog ${mood} ${className}`} style={{ height: size, width: Math.round((size * 319) / 404) }} aria-hidden>
       <span className="sd-shadow" />
@@ -13,7 +35,6 @@ export function SullyDog({ mood = 'idle', size = 120, className = '' }: { mood?:
         <img className="sd-tail" src="/brand/dog-tail.webp" alt="" draggable={false} />
         <img className="sd-body" src="/brand/dog-body.webp" alt="" draggable={false} />
       </span>
-      {mood === 'sleep' && <span className="sd-z"><i>z</i><i>z</i><i>z</i></span>}
       {mood === 'think' && <span className="sd-think"><i /><i /><i /></span>}
     </span>
   )

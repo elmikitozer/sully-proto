@@ -6,11 +6,11 @@ import { ProfileChoices } from './Profile'
 import { t, type Key } from './i18n'
 import { haptic } from './ui'
 
-// Sully introduces himself (the whole logo), then thinks about your time, then hops to the gate.
+// Sully introduces himself (the whole logo), then thinks about your time, then trots to the gate.
 const SLIDES: { mood: Mood | 'logo'; title: Key; body: Key }[] = [
   { mood: 'logo', title: 'onb1Title', body: 'onb1Body' },
   { mood: 'think', title: 'onb2Title', body: 'onb2Body' },
-  { mood: 'happy', title: 'onb3Title', body: 'onb3Body' },
+  { mood: 'trot', title: 'onb3Title', body: 'onb3Body' },
 ]
 
 /** Three slides, then the one question that personalises everything: who is travelling? */
@@ -29,7 +29,7 @@ export default function Onboarding({ lang, setLang, profile, onProfile, onDone }
       </div>
       {ask ? (
         <div key="ask" className="onb-slide ask">
-          <div className="onb-art small"><SullyDog mood="alert" size={110} /></div>
+          <div className="onb-art small"><SullyDog mood="talk" size={110} /></div>
           <h1>{t(lang, 'profileQ')}</h1>
           <p>{t(lang, 'profileWhy')}</p>
           <ProfileChoices lang={lang} value={profile} onPick={onProfile} />

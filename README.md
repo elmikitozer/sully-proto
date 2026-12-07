@@ -48,4 +48,4 @@ npm run lint
 - Source: `data/brand/logo.jpg` (flat image, navy background). `python3 tools/brand_assets.py` (numpy, scipy, pillow) cuts it into `public/brand/`: the dog in two layers (body, tail), the head (icons), the clay wordmark, the plane.
 - `src/Sully.tsx`: `SullyDog` (moods `idle`, `happy`, `think`, `sleep`, `alert`), `SullyHead`, `Wordmark`, `Lockup` (the logo rebuilt live: trail, plane, dog). Animations are CSS, in `src/index.css` under "Sully, the dog", and stop with reduced motion.
 - Colours and type are the tokens at the top of `src/index.css`: navy `#0d1033`, orange `#f08a35`, cream `#fbf1e1`, gold `#f2b632`; Fredoka for titles, Nunito for text. One dark theme.
-- Only the tail moves on its own: the image is a single flat layer. Ears, eyes or new poses need a layered source.
+- Extra poses (talk, trot, point, proud, sleep) were generated with ChatGPT from the logo: raw files in `data/brand/poses/`, cleaned by `python3 tools/brand_poses.py` into `public/brand/dog-<pose>.webp`. Each is one flat image, so they move as a whole; only the logo dog wags its tail.

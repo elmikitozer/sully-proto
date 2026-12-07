@@ -713,13 +713,28 @@ main.nav .stepcard { padding-bottom: 14px }
 .sd-think i:nth-child(2) { animation-delay: 150ms } .sd-think i:nth-child(3) { animation-delay: 300ms }
 @keyframes sdDot { 0%, 100% { opacity: .25; transform: translateY(0) } 40% { opacity: 1; transform: translateY(-4px) } }
 /* Sleep: slow deep breaths, tail still, z's float off. */
-.sully-dog.sleep .sd-move { animation: sdSleep 4.6s ease-in-out infinite }
-.sully-dog.sleep .sd-tail { animation: none }
+.sully-dog.sleep .sd-move { animation: sdSleep 4.6s ease-in-out infinite; transform-origin: 50% 100% }
 @keyframes sdSleep { 0%, 100% { transform: scale(1, 1) rotate(0) } 50% { transform: scale(1.02, 1.035) rotate(-1.5deg) } }
 .sd-z { position: absolute; right: -6%; top: -4%; font-family: var(--display); font-weight: 700; color: var(--gold) }
 .sd-z i { position: absolute; font-style: normal; opacity: 0; animation: sdZ 3.6s ease-out infinite }
 .sd-z i:nth-child(1) { font-size: 14px } .sd-z i:nth-child(2) { font-size: 18px; animation-delay: 1.2s } .sd-z i:nth-child(3) { font-size: 22px; animation-delay: 2.4s }
 @keyframes sdZ { 0% { opacity: 0; transform: translate(0, 0) } 20% { opacity: 1 } 100% { opacity: 0; transform: translate(18px, -34px) rotate(12deg) } }
+/* Poses (one image each): the move tells the mood. */
+.sully-dog.pose .sd-shadow { bottom: -2% }
+/* Talk: little nods and a lift, as if speaking. */
+.sully-dog.talk .sd-move { transform-origin: 50% 100%; animation: sdTalk 1.8s ease-in-out infinite }
+@keyframes sdTalk { 0%, 100% { transform: rotate(0) translateY(0) } 15% { transform: rotate(-2.5deg) translateY(-2%) } 30% { transform: rotate(1deg) } 45% { transform: rotate(-2deg) translateY(-1.5%) } 60% { transform: rotate(0) } }
+/* Trot: quick bounce with a rocking gait, the shadow breathes with it. */
+.sully-dog.trot .sd-move { transform-origin: 50% 100%; animation: sdTrot 520ms ease-in-out infinite }
+.sully-dog.trot .sd-shadow { animation: sdTrotShadow 520ms ease-in-out infinite }
+@keyframes sdTrot { 0%, 100% { transform: translateY(0) rotate(0) } 25% { transform: translateY(-9%) rotate(-3deg) } 50% { transform: translateY(0) rotate(0) } 75% { transform: translateY(-5%) rotate(2deg) } }
+@keyframes sdTrotShadow { 25% { transform: scaleX(.8); opacity: .6 } 75% { transform: scaleX(.9) } }
+/* Point: leans toward where to go, again and again. */
+.sully-dog.point .sd-move { transform-origin: 40% 100%; animation: sdPoint 1.6s var(--ease-out) infinite }
+@keyframes sdPoint { 0%, 60%, 100% { transform: translateX(0) rotate(0) } 20% { transform: translateX(4%) rotate(3deg) } 35% { transform: translateX(2%) rotate(1.5deg) } }
+/* Proud: eyes closed, chin up, slow happy breaths. */
+.sully-dog.proud .sd-move { transform-origin: 50% 100%; animation: sdProud 3.6s ease-in-out infinite }
+@keyframes sdProud { 0%, 100% { transform: scale(1, 1) rotate(0) } 50% { transform: scale(1.012, 1.025) rotate(-1.5deg) } }
 @media (prefers-reduced-motion: reduce) { .sd-move, .sd-tail, .sd-shadow, .sd-think i, .sd-z i { animation: none !important } .sd-z i { opacity: .8; position: static } }
 
 /* The logo, put together live. Positions are the logo's own (700×710 frame). */
@@ -765,3 +780,5 @@ h1 { letter-spacing: -.01em } .sign-gate b { font-size: 54px } .sign-info b { fo
 .primary:active { transform: translateY(2px) scale(.99); box-shadow: 0 2px 0 #b85f1c }
 .tabbar a.on { color: var(--signal) }
 .tabbar a.on::before { left: 40%; right: 40%; height: 6px; top: -4px; border-radius: 999px }
+.step-dog { position: absolute; right: 14px; top: 14px }
+.stepcard:not(.done) .stepbody { padding-right: 52px }

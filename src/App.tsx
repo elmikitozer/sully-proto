@@ -562,6 +562,7 @@ function Nav({ dir, lang, legs, steps, markers, title, progressKey, onArrived, o
       <section className={'stepcard ' + step.kind + (done ? ' done' : '')} aria-live="polite">
         <div className="progress" aria-hidden><span style={{ width: `${((i + frac) / steps.length) * 100}%` }} /></div>
         {done && <div className="arrive-dog"><SullyDog mood="happy" size={92} /></div>}
+        {!done && <SullyDog mood={playing ? 'trot' : 'point'} size={46} className="step-dog" />}
         <div key={i} className="stepbody">
           <span className={'stepicon ' + step.kind}><Icon size={22} aria-hidden /></span>
           <div>

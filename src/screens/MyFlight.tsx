@@ -57,7 +57,7 @@ export default function MyFlight({ dir, lang, flight, plan, boardAt, trip, progr
   const [perm, setPerm] = useState(() => (typeof Notification !== 'undefined' ? Notification.permission : 'denied'))
   if (!flight || !boardAt) return (
     <main className="myflight screen empty" data-dir={dir}>
-      <div className="empty-art"><SullyDog mood="sleep" size={130} /></div>
+      <div className="empty-art"><SullyDog mood="sleep" size={210} /></div>
       <h1>{t(lang, 'noFlightTitle')}</h1>
       <p className="muted">{t(lang, 'noFlightBody')}</p>
       <button className="primary" onClick={onAdd}>{t(lang, 'addFlight')}</button>

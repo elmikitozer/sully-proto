@@ -42,7 +42,7 @@ export default function Home({ dir, lang, query, setQuery, err, pos, setStart, s
       <GateBanner lang={lang} trip={trip} plan={plan} onSee={onContinue} onAck={onAckGate} />
       {current && boardAt ? (
         <button className={'hero' + (phase ? ' ' + phase : '')} aria-label={t(lang, 'continueGate')} onClick={() => { haptic(); onContinue() }}>
-          <SullyDog mood={phase === 'hurry' || phase === 'boarding' ? 'alert' : progress ? 'happy' : 'idle'} size={50} className="hero-dog" />
+          <SullyDog mood={progress ? 'trot' : phase === 'hurry' || phase === 'boarding' ? 'alert' : phase === 'go' ? 'point' : 'proud'} size={50} className="hero-dog" />
           <span className="sign-top"><b translate="no">{current.code}</b><span>{current.custom ? t(lang, 'yourFlight') : current.city[lang]}</span><span className="sign-time">{hhmm(new Date(boardAt))}</span></span>
           <span className="sign-main">
             <span className="sign-gate"><small>{t(lang, 'gate')}</small><b>{current.gate}</b></span>
@@ -53,7 +53,7 @@ export default function Home({ dir, lang, query, setQuery, err, pos, setStart, s
         </button>
       ) : (
         <section className="welcome">
-          <SullyDog size={118} />
+          <SullyDog mood="talk" size={118} />
           <h1>{t(lang, 'tagline')}</h1>
         </section>
       )}
