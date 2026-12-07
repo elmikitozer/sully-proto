@@ -231,6 +231,17 @@ export default function App() {
   /** The traveller types the gate shown on the airport screens. */
   const setGate = (g: string) => { if (!trip || !myFlight || !isGate(g) || g === myFlight.gate) return; setTrip({ ...trip, gate: g, prevGate: myFlight.gate }) }
   const ackGate = () => trip && setTrip({ ...trip, prevGate: undefined })
+  // Live board: a gate published or changed by the airport updates the trip by itself (AssistantToasts then alerts).
+  useEffect(() => {
+    if (!trip || !myBase || trip.code !== myBase.code) return
+    if (myBase.gateSim) { if (!trip.simSeen && !trip.gate) setTrip({ ...trip, simSeen: true }); return }
+    if (!myBase.live || myBase.gate === trip.liveGate) return
+    const shown = trip.gate ?? (trip.simSeen ? undefined : myBase.gate)
+    const first = !trip.liveGate
+    if (shown === myBase.gate) { setTrip({ ...trip, gate: myBase.gate, liveGate: myBase.gate }); return } // nothing new for the traveller
+    setTrip({ ...trip, gate: myBase.gate, liveGate: myBase.gate, prevGate: !first && shown ? shown : undefined })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [myBase])
   // Leaving from an address: the airport part starts where that transport drops you (it depends on the terminal).
   const start = positionOf(startId, flight?.terminal ?? place?.terminal) ?? positionOf(DEFAULT_START)!
   const homePos = positionOf(homeStart, myFlight?.terminal) ?? positionOf(DEFAULT_START)!
@@ -415,7 +426,7 @@ function Trip({ dir, lang, flight, plan: p, base, boardAt, setStops, planOpts, s
         {p.airside
           ? <p className="hint">{t(lang, 'airsideStart')}</p>
           : <p className="hint">{t(lang, 'chosenBecause')}{p.alternatives[0] ? ` ${t(lang, 'other')} : ${p.alternatives[0].p.name} (${p.alternatives[0].total} min).` : ''}</p>}
-        {flight.gateSim && <p className="hint">{t(lang, 'gateSimNote')}</p>}
+        {flight.gateSim && <p className="hint">{t(lang, flight.live ? 'gateSimLive' : 'gateSimNote')}</p>}
         <button className="profline" onClick={onProfileEdit}>
           <ProfIcon size={18} aria-hidden />
           <span><b>{profId ? t(lang, 'profileFor', { p: prof.label[lang] }) : t(lang, 'profileAsk')}</b><small>{prof.effect[lang]}</small></span>

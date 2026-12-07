@@ -131,14 +131,14 @@ export default function MyFlight({ dir, lang, flight, plan, boardAt, trip, progr
             : <span className="muted small"><BellRing size={14} aria-hidden /> {t(lang, 'notifDone')}</span>}
         </section>
       )}
-      <section className="card gateedit">
+      {flight.live ? <p className="hint"><BellRing size={14} aria-hidden /> {t(lang, flight.gateSim ? 'gateSimLive' : 'gateLive')}</p> : <section className="card gateedit">
         <p className="hint">{t(lang, flight.gateSim && !trip?.gate ? 'gateSimNote' : 'gateCheck')}</p>
         <form className="gateedit-row" onSubmit={(e) => { e.preventDefault(); if (isGate(gateTyped)) { onSetGate(gateTyped); setGateIn('') } }}>
           <input value={gateIn} onChange={(e) => setGateIn(e.target.value)} placeholder={t(lang, 'gateTypePh')} aria-label={t(lang, 'gateTypePh')} autoCapitalize="characters" autoComplete="off" spellCheck={false} />
           <button type="submit" disabled={!isGate(gateTyped) || gateTyped === flight.gate}>{t(lang, 'gateUpdate')}</button>
         </form>
         {gateIn && !isGate(gateTyped) && <p className="hint warn">{t(lang, 'manualGateBad')}</p>}
-      </section>
+      </section>}
       <button className="primary" onClick={() => { haptic(); onGuide() }}><Navigation size={18} aria-hidden /> {t(lang, 'seeRoute')}</button>
       {ideas}
       {rewards}

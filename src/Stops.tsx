@@ -2,6 +2,7 @@
 // place (which café, which toilets) and sees what each one adds to the trip before choosing.
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { useScrollLock } from './scrollLock'
 import { X } from 'lucide-react'
 import { places, stopOptions, type Flight, type Lang, type Place, type PlanOpts, type StopKind, type StopOption } from './model'
 import { details } from './details'
@@ -47,6 +48,7 @@ export function StopSheet({ lang, kind, start, flight, stops, opts, margin, onPi
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
   // Rendered at the top of the page: inside the trip screen it would slide under the tab bar.
+  useScrollLock()
   return createPortal(
     <div className="modal" role="dialog" aria-modal="true" aria-label={t(lang, TITLE[kind])} onClick={onClose}>
       <section className="modal-sheet" onClick={(e) => e.stopPropagation()}>

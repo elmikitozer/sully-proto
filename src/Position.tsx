@@ -2,6 +2,7 @@
 // a QR code scanned on the spot sets it, or they pick what they see around them ("I am in front of Paul").
 import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { useScrollLock } from './scrollLock'
 import { Bus, Car, CarTaxiFront, ChevronRight, DoorOpen, House, LocateFixed, QrCode, Search, TrainFront, X } from 'lucide-react'
 import qrcode from 'qrcode-generator'
 import { HOME_START, places, starts, type Lang, type Place, type Position } from './model'
@@ -40,21 +41,43 @@ export function PositionField({ lang, pos, onPick, inline }: { lang: Lang; pos: 
   )
 }
 
+// On a phone, opening the keyboard by itself hides half the sheet: the field gets focus only when tapped.
+const touchScreen = () => typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches
+/** The part of the screen the keyboard leaves visible, so the sheet sits above the keyboard instead of under it. */
+function useVisibleViewport() {
+  const [box, setBox] = useState<{ top: number; height: number } | null>(null)
+  useEffect(() => {
+    const vv = window.visualViewport
+    if (!vv) return
+    const update = () => setBox(vv.height < window.innerHeight - 80 ? { top: vv.offsetTop, height: vv.height } : null)
+    vv.addEventListener('resize', update); vv.addEventListener('scroll', update)
+    return () => { vv.removeEventListener('resize', update); vv.removeEventListener('scroll', update) }
+  }, [])
+  return box
+}
+/** Keyboard open + tap on a choice: the keyboard closing moves the page under the finger and the tap lands elsewhere.
+ * Keeping the focus until the click, then closing the keyboard, makes every tap hit what was under the finger. */
+const keepFocusOnButtons = (e: React.MouseEvent) => { if ((e.target as HTMLElement).closest('button')) e.preventDefault() }
+const closeKeyboard = (e: React.MouseEvent) => { if ((e.target as HTMLElement).closest('button')) (document.activeElement as HTMLElement | null)?.blur?.() }
+
 function PositionSheet({ lang, current, onPick, onClose }: { lang: Lang; current: string; onPick: (id: string) => void; onClose: () => void }) {
+  const box = useVisibleViewport()
   const [q, setQ] = useState('')
   const [home, setHome] = useState(current === HOME_START)
   const hits = useMemo(() => (q.trim() ? places.filter((p) => matchesPlace(p, q)).slice(0, 12) : []), [q])
   // Rendered at the top of the page: inside a screen it would slide under the tab bar.
+  useScrollLock()
   return createPortal(
-    <div className="modal" role="dialog" aria-modal="true" aria-label={t(lang, 'whereTitle')} onClick={onClose}>
-      <section className="modal-sheet" onClick={(e) => e.stopPropagation()}>
+    <div className="modal" role="dialog" aria-modal="true" aria-label={t(lang, 'whereTitle')} style={box ? { top: box.top, height: box.height, bottom: 'auto' } : undefined}
+      onClick={() => { const a = document.activeElement as HTMLElement | null; if (a?.tagName === 'INPUT') a.blur(); else onClose() /* first tap outside only closes the keyboard */ }}>
+      <section className="modal-sheet" onMouseDown={keepFocusOnButtons} onClick={(e) => { e.stopPropagation(); closeKeyboard(e) }}>
         <button className="modal-x" onClick={onClose} aria-label={t(lang, 'close')}><X size={18} /></button>
         {home ? <HomeForm lang={lang} onDone={() => onPick(HOME_START)} onAirport={() => setHome(false)} /> : <>
         <h2 className="sheet-title">{t(lang, 'whereTitle')}</h2>
         <p className="hint">{t(lang, 'whereHint')}</p>
         <label className="inputicon big">
           <Search size={18} aria-hidden />
-          <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder={t(lang, 'wherePh')} aria-label={t(lang, 'whereTitle')} enterKeyHint="search" />
+          <input autoFocus={!touchScreen()} value={q} onChange={(e) => setQ(e.target.value)} placeholder={t(lang, 'wherePh')} aria-label={t(lang, 'whereTitle')} enterKeyHint="search" />
           <VoiceButton lang={lang} example={t(lang, 'voiceExHere')} onText={(text, final) => { if (!final) return setQ(text); const r = spokenSearch(text, matchesPlace); setQ(r.q || (r.cat ? t(lang, CAT_KEY[r.cat]) : text)) }} />
         </label>
         {q.trim() ? (
@@ -141,7 +164,7 @@ function HomeForm({ lang, onDone, onAirport }: { lang: Lang; onDone: () => void;
       {editing ? <>
         <label className="inputicon big">
           <Search size={18} aria-hidden />
-          <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder={t(lang, 'homePh')} aria-label={t(lang, 'homePh')} enterKeyHint="search" autoComplete="street-address" />
+          <input autoFocus={!touchScreen()} value={q} onChange={(e) => setQ(e.target.value)} placeholder={t(lang, 'homePh')} aria-label={t(lang, 'homePh')} enterKeyHint="search" autoComplete="street-address" />
         </label>
         {busy && !res && <p className="muted">{t(lang, 'homeSearching')}</p>}
         {res && !res.length && <p className="muted">{t(lang, 'homeNone')}</p>}

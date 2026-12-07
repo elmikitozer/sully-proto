@@ -693,3 +693,7 @@ main.nav .stepcard { padding-bottom: 14px }
 .resume-x { flex: none; width: 52px; border: 0; border-left: 1px solid rgba(255,255,255,.25); background: none; color: inherit; display: grid; place-items: center }
 .assistant-step { margin: -4px 0 0; font-size: 15px; color: var(--muted); line-height: 1.4 }
 .app.has-resume main:not(.mapmode) { padding-bottom: calc(var(--tabbar-h) + 100px + env(safe-area-inset-bottom, 0px)) }
+.modal-sheet { max-height: min(88dvh, calc(100% - 16px)) } /* above the phone keyboard too (the modal then matches the visible screen) */
+.modal-sheet { -webkit-overflow-scrolling: touch }
+.modal-sheet { -webkit-overflow-scrolling: touch }
+.modal-sheet > * { flex-shrink: 0 } /* a long list makes the sheet scroll, instead of being squeezed and cut off */

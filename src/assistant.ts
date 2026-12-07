@@ -22,7 +22,11 @@ export function phaseAt(now: number, m: Milestones): Phase {
 }
 
 // --- "My flight": code, boarding time (fixed once, survives reloads), gate changes ---
-export interface MyTrip { code: string; boardAt: number; gate?: string; prevGate?: string }
+export interface MyTrip {
+  code: string; boardAt: number; gate?: string; prevGate?: string
+  /** Live board: last gate it published for this flight, and whether the traveller has seen a simulated gate before it. */
+  liveGate?: string; simSeen?: boolean
+}
 
 export function useMyTrip() {
   const [trip, setTripState] = useState<MyTrip | null>(() => load<MyTrip | null>('myTrip', null))
