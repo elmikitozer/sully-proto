@@ -37,10 +37,10 @@ export function GateBanner({ lang, trip, plan, onSee, onAck }: { lang: Lang; tri
 
 interface Props {
   dir: string; lang: Lang; flight: Flight | null; plan: Plan | null; boardAt: number | null; trip: MyTrip | null
-  onGuide: () => void; onAdd: () => void; onGateChange: () => void; onSetGate: (g: string) => void; onAckGate: () => void; onReset: () => void; ideas: React.ReactNode
+  onGuide: () => void; onAdd: () => void; onGateChange: () => void; onSetGate: (g: string) => void; onAckGate: () => void; onReset: () => void; ideas: React.ReactNode; rewards?: React.ReactNode
 }
 
-export default function MyFlight({ dir, lang, flight, plan, boardAt, trip, onGuide, onAdd, onGateChange, onSetGate, onAckGate, onReset, ideas }: Props) {
+export default function MyFlight({ dir, lang, flight, plan, boardAt, trip, onGuide, onAdd, onGateChange, onSetGate, onAckGate, onReset, ideas, rewards }: Props) {
   const [gateIn, setGateIn] = useState('')
   const gateTyped = gateIn.toUpperCase().replace(/\s+/g, '')
   const now = useNow(1000)
@@ -52,6 +52,7 @@ export default function MyFlight({ dir, lang, flight, plan, boardAt, trip, onGui
       <h1>{t(lang, 'noFlightTitle')}</h1>
       <p className="muted">{t(lang, 'noFlightBody')}</p>
       <button className="primary" onClick={onAdd}>{t(lang, 'addFlight')}</button>
+      {rewards}
     </main>
   )
   const left = Math.max(0, boardAt - now)
@@ -119,6 +120,7 @@ export default function MyFlight({ dir, lang, flight, plan, boardAt, trip, onGui
       </section>
       <button className="primary" onClick={() => { haptic(); onGuide() }}><Navigation size={18} aria-hidden /> {t(lang, 'seeRoute')}</button>
       {ideas}
+      {rewards}
 
       <section className="card demotools">
         <h3>{t(lang, 'demoTools')}</h3>

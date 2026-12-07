@@ -22,6 +22,10 @@ npm run lint
 - `src/profile.ts`: passenger profile ("Who's travelling?"). Sets walking speed, margin before boarding, time per lift, the security lane (Accès N° 1, reduced mobility) and which ideas come first.
 - `src/Position.tsx`, `positionOf` in `src/model.ts`: "You are here". `/?from=p<pid>` (the link behind a QR code shown on each place page) opens the app positioned at that place, before or after security; the traveller can also pick what they see around them.
 
+- Checked bag (`plan(..., { bag: true })` in `src/model.ts`): the trip starts at the nearest check-in zone of the terminal, with the usual bag-drop deadline (1 h before departure, an estimate). The airline's exact zone is not known.
+- Directions (`walkSteps` in `src/App.tsx`): told by landmarks first ("turn left after Paul, past Relay"), distance in brackets.
+- `src/rewards.ts`, `src/Rewards.tsx`: Extime Rewards mock-up. Fictional points stored on the device for using the app (guidance completed, offer opened, QR scanned, profile given). Not connected to the real programme.
+
 ## Data sources
 
 - Floor plans and lifts: public parisaeroport.fr map, via `prep_data.py`.

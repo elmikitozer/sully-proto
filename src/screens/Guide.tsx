@@ -131,6 +131,7 @@ const fill = (s: string, v: Record<string, string | number> = {}) => s.replace(/
 
 // Italian for the turn-by-turn lines (built in English by the shared router, then translated).
 const IT_GPS: [RegExp, string][] = [
+  [/Walk towards/g, 'Cammina verso'], [/, past /g, ', passando davanti a '], [/ after /g, ' dopo '], [/, then go past /g, ', poi passa davanti a '], [/, as far as /g, ', fino a '], [/the toilets/g, 'i bagni'], [/the information kiosk/g, 'il totem informazioni'], [/the information desk/g, 'il punto informazioni'], [/the security check/g, 'il controllo di sicurezza'], [/check-in zone/g, 'zona check-in'], [/Take the lift to level/g, 'Prendi l’ascensore fino al livello'],
   [/Walk (\d+) m/g, 'Cammina per $1 m'], [/, then walk (\d+) m/g, ', poi cammina per $1 m'], [/\btowards\b/g, 'verso'],
   [/Turn left/g, 'Gira a sinistra'], [/Turn right/g, 'Gira a destra'], [/Bear left/g, 'Tieni la sinistra'], [/Bear right/g, 'Tieni la destra'],
   [/Take the lift or escalator to level/g, 'Prendi l’ascensore o la scala mobile fino al livello'], [/landmark:/g, 'riferimento:'],

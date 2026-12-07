@@ -18,12 +18,12 @@ interface Props {
   dir: string; lang: Lang; query: string; setQuery: (q: string) => void; err: boolean
   pos: Position; setStart: (s: string) => void; submit: (code?: string) => void; onCustom: (c: CustomFlight) => void
   current: Flight | null; boardAt: number | null; plan: Plan | null; trip: MyTrip | null; onAckGate: () => void; ideas: React.ReactNode; onContinue: () => void; onShortcut: (k: PlaceKind) => void
-  profile: ProfileId | null; onProfile: (id: ProfileId) => void; onProfileEdit: () => void; here: React.ReactNode
+  profile: ProfileId | null; onProfile: (id: ProfileId) => void; onProfileEdit: () => void; here: React.ReactNode; rewards: React.ReactNode
 }
 
 const inText = (lang: Lang, min: number) => t(lang, 'inMin', { n: min })
 
-export default function Home({ dir, lang, query, setQuery, err, pos, setStart, submit, onCustom, current, boardAt, plan, trip, onAckGate, ideas, onContinue, onShortcut, profile, onProfile, onProfileEdit, here }: Props) {
+export default function Home({ dir, lang, query, setQuery, err, pos, setStart, submit, onCustom, current, boardAt, plan, trip, onAckGate, ideas, onContinue, onShortcut, profile, onProfile, onProfileEdit, here, rewards }: Props) {
   const now = useNow(5000)
   const mins = boardAt ? Math.max(0, Math.round((boardAt - now) / 60000)) : 0
   const phase = boardAt && plan ? phaseAt(now, milestones(boardAt, plan)) : null
@@ -82,6 +82,8 @@ export default function Home({ dir, lang, query, setQuery, err, pos, setStart, s
           <button key={k} onClick={() => onShortcut(k)}><KindBadge kind={k} size={22} /><span>{t(lang, CAT_KEY[k])}</span></button>
         ))}
       </div>
+
+      {rewards}
 
       <h2>{t(lang, 'nextFlights')}</h2>
       <ul className="flights real">

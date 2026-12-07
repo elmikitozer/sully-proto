@@ -1,5 +1,38 @@
 import type { Lang } from './model'
 const T = {
+  // Extime Rewards mock-up (fictional points)
+  rwTitle: { fr: 'Extime Rewards', en: 'Extime Rewards' },
+  rwMock: { fr: 'maquette, points fictifs', en: 'mock-up, fictional points' },
+  rwPts: { fr: 'points', en: 'points' },
+  rwNext: { fr: 'Encore {n} points pour un bon d’achat dans les boutiques de l’aéroport.', en: '{n} more points for a voucher in the airport shops.' },
+  rwVoucher: { fr: '{n} [bon|bons] d’achat [débloqué|débloqués].', en: '{n} [voucher|vouchers] unlocked.' },
+  rwGuide: { fr: 'Arriver à destination avec le guidage', en: 'Reach your destination with guidance' },
+  rwOffer: { fr: 'Ouvrir l’offre d’une boutique ou d’un restaurant', en: 'Open a shop or restaurant offer' },
+  rwQr: { fr: 'Scanner un QR code « Vous êtes ici »', en: 'Scan a “You are here” QR code' },
+  rwProfile: { fr: 'Dire qui voyage', en: 'Say who’s travelling' },
+  rwToast: { fr: '+{n} points', en: '+{n} points' },
+  rwNote: { fr: 'Maquette pour illustrer une idée : utiliser Sully ferait gagner des points Extime Rewards, à dépenser dans les boutiques de l’aéroport. Points fictifs, enregistrés sur ce téléphone uniquement, sans lien avec le vrai programme.', en: 'A mock-up to illustrate an idea: using Sully would earn Extime Rewards points, to spend in the airport shops. Fictional points, stored on this phone only, not connected to the real programme.' },
+  rwReset: { fr: 'Remettre à zéro', en: 'Reset' },
+  // Checked bag
+  bagQ: { fr: 'Vos bagages', en: 'Your bags' },
+  bagNo: { fr: 'Cabine seulement', en: 'Cabin bag only' },
+  bagYes: { fr: 'Bagage en soute', en: 'Checked bag' },
+  bagZone: { fr: 'Enregistrement, zone {n}', en: 'Check-in, zone {n}' },
+  bagBy: { fr: 'dépôt du bagage avant {t} · {n} min sur place', en: 'drop your bag before {t} · {n} min there' },
+  bagHint: { fr: 'Dépôt bagage conseillé avant {t} (en général 1 h avant le départ). Zone la plus proche de votre terminal : la zone exacte de votre compagnie est affichée sur les écrans.', en: 'Bag drop advised before {t} (usually 1 h before departure). Nearest zone of your terminal: your airline’s exact zone is on the screens.' },
+  bagLate: { fr: 'Attention : le dépôt bagage ferme en général vers {t}. Allez-y tout de suite.', en: 'Careful: bag drop usually closes around {t}. Go there right away.' },
+  stepBag: { fr: 'Déposez votre bagage en soute', en: 'Drop your checked bag' },
+  bagSub: { fr: 'environ {n} min · gardez carte d’embarquement et pièce d’identité', en: 'about {n} min · keep your boarding pass and ID' },
+  // Directions told by landmarks, metres in brackets
+  toCheckinT: { fr: 'l’enregistrement, zone {n}', en: 'check-in zone {n}' },
+  toSecurityT: { fr: 'le contrôle de sûreté', en: 'security' },
+  toPassportT: { fr: 'le contrôle des passeports', en: 'passport control' },
+  toGateT: { fr: 'la porte {g}', en: 'gate {g}' },
+  goTo: { fr: 'Avancez vers {t}', en: 'Walk towards {t}' },
+  goPast: { fr: 'Avancez vers {t}, en passant devant {p}', en: 'Walk towards {t}, past {p}' },
+  afterLm: { fr: 'après {p}', en: 'after {p}' },
+  thenPast: { fr: ', puis passez devant {p}', en: ', then go past {p}' },
+  upTo: { fr: ', jusqu’à {t}', en: ', as far as {t}' },
   // Real flights, manual entry
   nextFlights: { fr: 'Prochains départs d’Orly', en: 'Next departures from Orly' },
   flightsNote: { fr: 'Vols réels : programme d’Orly du {d}, rejoué chaque jour. Les retards et annulations ne sont pas connus. Les portes ne sont publiées qu’environ 1 h avant le départ : celle affichée est simulée, corrigez-la dans « Mon vol ».', en: 'Real flights: the Orly programme of {d}, replayed every day. Delays and cancellations are not known. Gates are only published about 1 h before departure: the one shown is simulated, correct it in “My flight”.' },

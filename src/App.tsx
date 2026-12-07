@@ -1,10 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ListChecks, MapPin, X, ArrowUpDown, BookUser, ChevronLeft, Volume2, VolumeX, CornerUpLeft, CornerUpRight, Footprints, Pause, Play, Plane, ShieldCheck, SkipBack, SkipForward, Sparkles } from 'lucide-react'
+import { ListChecks, Luggage, MapPin, X, ArrowUpDown, BookUser, ChevronLeft, Volume2, VolumeX, CornerUpLeft, CornerUpRight, Footprints, Pause, Play, Plane, ShieldCheck, SkipBack, SkipForward, Sparkles } from 'lucide-react'
 import MapView, { splitByLevel } from './MapView'
-import { DEFAULT_START, findFlight, isGate, placeById, places, plan, positionOf, routeToPlace, saveCustomFlight, STOP_MIN, WALK, type CustomFlight, type Flight, type Lang, type Plan, type PlaceKind, type StopKind } from './model'
+import { BAGDROP_CLOSES_BEFORE_DEP_MIN, BAGDROP_MIN, DEFAULT_START, findFlight, isGate, placeById, places, plan, positionOf, routeToPlace, saveCustomFlight, STOP_MIN, WALK, type CustomFlight, type Flight, type Lang, type Place as PlaceT, type Plan, type PlaceKind, type StopKind } from './model'
+import { BOARD_BEFORE_MIN } from './flights-data'
+import { details } from './details'
 import { chosenProfile, profile, setProfile, type ProfileId } from './profile'
 import { positionLabel, positionShort } from './Position'
 import { ProfileSheet, PROFILE_ICON } from './Profile'
+import { RewardsCard, RewardToast } from './Rewards'
+import { award } from './rewards'
 import { t } from './i18n'
 import { easeInOut, reducedMotion } from './motion'
 import type { Pt } from './router'
@@ -45,56 +49,8 @@ function runsOf(seg: Pt[]): { pts: Pt[]; m: number; turn: number }[] {
   return runs
 }
 
-/** Nearest named landmark (toilets, info desk, food, security, gate) within 25 m of a point. */
-function landmarkNear(p: Pt, lang: Lang): string | undefined {
-  let best: { label: string; d: number } | undefined
-  for (const q of places) {
-    if (q.l !== p.l) continue
-    const d = Math.hypot(q.x - p.x, q.y - p.y)
-    if (d < 25 && (!best || d < best.d)) best = { label: placeLabel(q, lang), d }
-  }
-  return best?.label
-}
-
-/** Walk + turn + lift steps for one leg, split wherever the path turns or changes level. */
-export function walkSteps(path: Pt[], target: string, leg: number, lang: Lang): Step[] {
-  const out: Step[] = []
-  const parts = splitByLevel(path)
-  parts.forEach((seg, si) => {
-    if (si > 0) out.push({ kind: 'lift', text: t(lang, profile().stepFree ? 'stepLiftOnly' : 'stepLift', { l: seg[0].l }), level: seg[0].l, path: [parts[si - 1][parts[si - 1].length - 1], seg[0]], leg })
-    const runs = runsOf(seg).filter((r, _k, all) => r.m >= 3 || all.length === 1)
-    runs.forEach((r, k) => {
-      const metres = Math.round(r.m / 5) * 5 || 5
-      const mins = `≈ ${Math.max(1, Math.round(r.m / WALK / 60))} min`
-      const lastRun = k === runs.length - 1
-      let text: string
-      if (k === 0) text = t(lang, 'stepWalk', { m: metres }) + ' ' + t(lang, 'stepWalkTo', { t: target })
-      else {
-        const a = Math.abs(r.turn), dirKey = r.turn > 0 ? (a < Math.PI / 3 ? 'bearLeft' : 'turnLeft') : (a < Math.PI / 3 ? 'bearRight' : 'turnRight')
-        text = t(lang, 'stepTurn', { d: t(lang, dirKey), m: metres }) + (lastRun ? ' ' + t(lang, 'stepWalkTo', { t: target }) : '')
-      }
-      const mark = k > 0 ? landmarkNear(r.pts[0], lang) : undefined
-      out.push({ kind: k === 0 ? 'walk' : r.turn > 0 ? 'left' : 'right', text, sub: mark ? `${t(lang, 'landmark', { p: mark })} · ${mins}` : mins, level: seg[0].l, path: r.pts, leg })
-    })
-  })
-  return out
-}
-
-function buildSteps(p: Plan, lang: Lang, f: Flight, stopKind?: StopKind): Step[] {
-  const steps: Step[] = []
-  p.legs.forEach((leg, li) => {
-    const target = leg.kind === 'toSecurity' ? t(lang, 'security') : leg.kind === 'toPassport' ? t(lang, 'passport') : leg.kind === 'toStop' ? t(lang, (stopKind + 'Place') as never) : `${t(lang, 'gate')} ${f.gate}`
-    steps.push(...walkSteps(leg.path, target, li, lang))
-    const end = leg.path[leg.path.length - 1]
-    if (leg.kind === 'toSecurity') steps.push({ kind: 'security', text: t(lang, 'stepSecurity', { n: p.security.name! }), sub: t(lang, 'wait', { n: p.waitMin }) + (p.lane ? ' · ' + t(lang, p.lane === 'priority' ? 'lanePriority' : 'laneAssisted') : '') + (profile().explain ? '. ' + t(lang, 'tipSecurity') : ''), level: end.l, path: [end], leg: li })
-    if (p.passportMin && leg.kind === (p.passport ? 'toPassport' : 'toSecurity')) steps.push({ kind: 'security', text: t(lang, 'stepPassport'), sub: t(lang, 'wait', { n: p.passportMin }) + (profile().explain ? '. ' + t(lang, 'tipPassport') : ''), level: end.l, path: [end], leg: li })
-    if (leg.kind === 'toStop' && stopKind) steps.push({ kind: 'stop', text: t(lang, 'stepStop', { k: t(lang, (stopKind + 'Place') as never) }), sub: `${STOP_MIN[stopKind]} min`, level: end.l, path: [end], leg: li })
-    if (leg.kind === 'toGate') steps.push({ kind: 'gate', text: t(lang, 'stepGate', { g: f.gate }), sub: t(lang, 'arrived') + (profile().explain ? ' ' + t(lang, 'tipGate') : ''), level: end.l, path: [end], leg: li })
-  })
-  return steps
-}
-
-const along = (path: Pt[], frac: number): Pt => {
+/** The point at a fraction of a polyline's length. */
+function along(path: Pt[], frac: number): Pt {
   if (path.length === 1) return path[0]
   const segs: number[] = []; let total = 0
   for (let i = 1; i < path.length; i++) { const d = path[i].l !== path[i - 1].l ? 0 : Math.hypot(path[i].x - path[i - 1].x, path[i].y - path[i - 1].y); segs.push(d); total += d }
@@ -105,6 +61,98 @@ const along = (path: Pt[], frac: number): Pt => {
   }
   return path[path.length - 1]
 }
+
+/**
+ * How a place is said inside a direction: a brand by its name ("Paul", "Relay"), anything else as a common noun
+ * ("les toilettes", "la porte B22"). Places nobody would spot from a corridor (cash machine, prayer room…) are not landmarks.
+ */
+function landmarkPhrase(p: PlaceT, lang: Lang): { text: string; rank: number } | undefined {
+  const d = details(p), fr = lang === 'fr'
+  if (d.name && (p.kind === 'shop' || p.kind === 'restaurant')) return { text: d.name, rank: 0 }
+  switch (p.kind) {
+    case 'gate': return { text: fr ? `la porte ${p.name}` : `gate ${p.name}`, rank: 1 }
+    case 'security': return p.sub ? undefined : { text: fr ? 'le contrôle de sûreté' : 'the security check', rank: 1 }
+    case 'toilet': return { text: fr ? 'les toilettes' : 'the toilets', rank: 2 }
+    case 'info': return p.sub === 'kiosk' ? { text: fr ? 'la borne d’information' : 'the information kiosk', rank: 3 } : { text: fr ? 'le point information' : 'the information desk', rank: 1 }
+    case 'checkin': return p.name && p.name !== 'kiosk' ? { text: fr ? `la zone d’enregistrement ${p.name}` : `check-in zone ${p.name}`, rank: 2 } : undefined
+    default: return undefined
+  }
+}
+/** Best landmark within `radius` metres of a point: brands first, then gates, toilets, kiosks; nearest among equals. */
+function landmarkScore(p: Pt, lang: Lang, radius: number, not?: string): { text: string; score: number } | undefined {
+  let best: { text: string; score: number } | undefined
+  for (const q of places) {
+    if (q.l !== p.l) continue
+    const d = Math.hypot(q.x - p.x, q.y - p.y)
+    if (d > radius) continue
+    const ph = landmarkPhrase(q, lang)
+    if (!ph || ph.text === not) continue
+    const score = ph.rank * 100 + d
+    if (!best || score < best.score) best = { text: ph.text, score }
+  }
+  return best
+}
+const landmarkNear = (p: Pt, lang: Lang, radius: number, not?: string) => landmarkScore(p, lang, radius, not)?.text
+/** The most recognisable landmark the walker passes along a straight run (not at its ends, which belong to the turns). */
+function landmarkAlong(pts: Pt[], lang: Lang, not?: string): string | undefined {
+  const total = pts.reduce((a, q, k) => a + (k ? Math.hypot(q.x - pts[k - 1].x, q.y - pts[k - 1].y) : 0), 0)
+  if (total < 45) return undefined
+  let best: { text: string; score: number } | undefined
+  for (let d = 20; d <= total - 20; d += 12) {
+    const m = landmarkScore(along(pts, d / total), lang, 16, not)
+    if (m && (!best || m.score < best.score)) best = m
+  }
+  return best?.text
+}
+
+/**
+ * Walk + turn + lift steps for one leg, split wherever the path turns or changes level.
+ * Each step is told by landmarks first, as airport staff do ("turn left after Paul, past Relay"),
+ * with the distance in brackets for those who prefer metres.
+ */
+export function walkSteps(path: Pt[], target: string, leg: number, lang: Lang): Step[] {
+  const out: Step[] = []
+  const parts = splitByLevel(path)
+  let said: string | undefined // never name the same landmark twice in a row
+  parts.forEach((seg, si) => {
+    if (si > 0) out.push({ kind: 'lift', text: t(lang, profile().stepFree ? 'stepLiftOnly' : 'stepLift', { l: seg[0].l }), level: seg[0].l, path: [parts[si - 1][parts[si - 1].length - 1], seg[0]], leg })
+    const runs = runsOf(seg).filter((r, _k, all) => r.m >= 3 || all.length === 1)
+    runs.forEach((r, k) => {
+      const metres = Math.round(r.m / 5) * 5 || 5
+      const mins = `≈ ${Math.max(1, Math.round(r.m / WALK / 60))} min`
+      const lastRun = k === runs.length - 1 && si === parts.length - 1
+      let at = k > 0 ? landmarkNear(r.pts[0], lang, 18) : undefined
+      if (at === said) at = undefined
+      let past = landmarkAlong(r.pts, lang, at)
+      if (past === said) past = undefined
+      said = past ?? at ?? said
+      let text: string
+      if (k === 0) text = t(lang, past ? 'goPast' : 'goTo', { t: target, p: past ?? '' })
+      else {
+        const a = Math.abs(r.turn), dirKey = r.turn > 0 ? (a < Math.PI / 3 ? 'bearLeft' : 'turnLeft') : (a < Math.PI / 3 ? 'bearRight' : 'turnRight')
+        text = t(lang, dirKey) + (at ? ' ' + t(lang, 'afterLm', { p: at }) : '') + (past ? t(lang, 'thenPast', { p: past }) : '') + (lastRun ? t(lang, 'upTo', { t: target }) : '')
+      }
+      out.push({ kind: k === 0 ? 'walk' : r.turn > 0 ? 'left' : 'right', text: `${text} (${metres} m)`, sub: mins, level: seg[0].l, path: r.pts, leg })
+    })
+  })
+  return out
+}
+
+function buildSteps(p: Plan, lang: Lang, f: Flight, stopKind?: StopKind): Step[] {
+  const steps: Step[] = []
+  p.legs.forEach((leg, li) => {
+    const target = leg.kind === 'toCheckin' ? t(lang, 'toCheckinT', { n: p.checkin?.name ?? '' }).trim() : leg.kind === 'toSecurity' ? t(lang, 'toSecurityT') : leg.kind === 'toPassport' ? t(lang, 'toPassportT') : leg.kind === 'toStop' ? (p.stop?.name ?? t(lang, (stopKind + 'Place') as never)) : t(lang, 'toGateT', { g: f.gate })
+    steps.push(...walkSteps(leg.path, target, li, lang))
+    const end = leg.path[leg.path.length - 1]
+    if (leg.kind === 'toCheckin') steps.push({ kind: 'stop', text: t(lang, 'stepBag'), sub: t(lang, 'bagSub', { n: p.checkinMin }), level: end.l, path: [end], leg: li })
+    if (leg.kind === 'toSecurity') steps.push({ kind: 'security', text: t(lang, 'stepSecurity', { n: p.security.name! }), sub: t(lang, 'wait', { n: p.waitMin }) + (p.lane ? ' · ' + t(lang, p.lane === 'priority' ? 'lanePriority' : 'laneAssisted') : '') + (profile().explain ? '. ' + t(lang, 'tipSecurity') : ''), level: end.l, path: [end], leg: li })
+    if (p.passportMin && leg.kind === (p.passport ? 'toPassport' : 'toSecurity')) steps.push({ kind: 'security', text: t(lang, 'stepPassport'), sub: t(lang, 'wait', { n: p.passportMin }) + (profile().explain ? '. ' + t(lang, 'tipPassport') : ''), level: end.l, path: [end], leg: li })
+    if (leg.kind === 'toStop' && stopKind) steps.push({ kind: 'stop', text: t(lang, 'stepStop', { k: t(lang, (stopKind + 'Place') as never) }), sub: `${STOP_MIN[stopKind]} min`, level: end.l, path: [end], leg: li })
+    if (leg.kind === 'toGate') steps.push({ kind: 'gate', text: t(lang, 'stepGate', { g: f.gate }), sub: t(lang, 'arrived') + (profile().explain ? ' ' + t(lang, 'tipGate') : ''), level: end.l, path: [end], leg: li })
+  })
+  return steps
+}
+
 
 export default function App() {
   const [lang, setLangState] = useState<Lang>(() => load<Lang>('lang', navigator.language?.startsWith('fr') ? 'fr' : 'en'))
@@ -122,9 +170,12 @@ export default function App() {
   const [trip, setTrip] = useMyTrip()
   // Passenger profile: changes walking speed, margins, the security lane and the ideas. Plans are recomputed when it changes.
   const [profId, setProfId] = useState<ProfileId | null>(chosenProfile)
-  const pickProfile = (id: ProfileId) => { setProfile(id); setProfId(id) }
+  const pickProfile = (id: ProfileId) => { setProfile(id); setProfId(id); award('profile') }
   const [profOpen, setProfOpen] = useState(false)
   const [customVer, setCustomVer] = useState(0)
+  // Checked bag: the trip starts at check-in. Asked on the trip screen, remembered for next time.
+  const [bag, setBagState] = useState(() => load('bag', false))
+  const setBag = (b: boolean) => { setBagState(b); save('bag', b) }
   const now = useNow(30000)
 
   // Arriving through a "You are here" link or QR code (?from=p123): take that position, and skip the
@@ -133,7 +184,7 @@ export default function App() {
   useEffect(() => {
     const pos = positionOf(route.from)
     if (!pos?.place || route.screen !== 'home') return
-    setHomeStart(pos.id); setHere(pos.id)
+    setHomeStart(pos.id); setHere(pos.id); award('qr', pos.id)
     if (!onboarded) finishOnboarding()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
@@ -184,9 +235,9 @@ export default function App() {
   const homePos = positionOf(homeStart)!
   const homeStartPt = homePos.pt
   /* eslint-disable react-hooks/exhaustive-deps */
-  const thePlan = useMemo(() => (flight ? plan(start.pt, flight, stopKind, start.zone) : null), [flight, startId, stopKind, profId])
-  const basePlan = useMemo(() => (flight ? plan(start.pt, flight, undefined, start.zone) : null), [flight, startId, profId])
-  const myPlan = useMemo(() => (myFlight ? plan(homeStartPt, myFlight, undefined, homePos.zone) : null), [myFlight, homeStart, profId])
+  const thePlan = useMemo(() => (flight ? plan(start.pt, flight, stopKind, { zone: start.zone, bag }) : null), [flight, startId, stopKind, profId, bag])
+  const basePlan = useMemo(() => (flight ? plan(start.pt, flight, undefined, { zone: start.zone, bag }) : null), [flight, startId, profId, bag])
+  const myPlan = useMemo(() => (myFlight ? plan(homeStartPt, myFlight, undefined, { zone: homePos.zone, bag }) : null), [myFlight, homeStart, profId, bag])
   const steps = useMemo(() => (thePlan && flight ? buildSteps(thePlan, lang, flight, stopKind) : []), [thePlan, lang, flight, stopKind])
   const placeRoute = useMemo(() => (place ? routeToPlace(start.pt, place, start.zone) : null), [place, startId, profId])
   /* eslint-enable react-hooks/exhaustive-deps */
@@ -232,12 +283,14 @@ export default function App() {
       {screen === 'home' && (
         <Home dir={dir} lang={lang} query={query} setQuery={(q) => { setQuery(q); setErr(false) }} err={err} pos={homePos} setStart={(id) => { setHomeStart(id); setHere(null) }} submit={(c) => submit(c)} onCustom={addCustom}
           current={myFlight} boardAt={boardAt} plan={myPlan} trip={trip} onAckGate={ackGate} profile={profId} onProfile={pickProfile} onProfileEdit={() => setProfOpen(true)}
+          rewards={<RewardsCard lang={lang} compact />}
           here={here && homePos.place ? <div className="banner here" role="status"><MapPin size={20} aria-hidden /><div><b>{t(lang, 'hereTitle')}</b><span>{positionLabel(homePos, lang)}</span></div><button className="here-x" onClick={() => setHere(null)} aria-label={t(lang, 'close')}><X size={16} /></button></div> : null}
           ideas={myPlan && boardAt ? <TimeIdeas lang={lang} boardAt={boardAt} totalMin={myPlan.totalMin} from={homeStartPt} fromZone={homePos.zone} gate={myPlan.gate} onPlace={openPlace} /> : null} onContinue={() => myFlight && submit(myFlight.code)} onShortcut={(k) => navigate({ screen: 'explore', cat: k })} />
       )}
       {screen === 'explore' && <Explore dir={dir} lang={lang} cat={route.cat} setCat={exploreCat} list={!!route.list} setList={(l) => navigate({ screen: 'explore', cat: route.cat, list: l }, { replace: true })} pos={homePos} setStart={setHomeStart} onPlace={openPlace} />}
       {screen === 'myflight' && <MyFlight dir={dir} lang={lang} flight={myFlight} plan={myPlan} boardAt={boardAt} trip={trip}
         ideas={myPlan && boardAt ? <TimeIdeas lang={lang} boardAt={boardAt} totalMin={myPlan.totalMin} from={homeStartPt} fromZone={homePos.zone} gate={myPlan.gate} onPlace={openPlace} /> : null} onGuide={() => myFlight && submit(myFlight.code)} onAdd={() => navigate({ screen: 'home' })}
+        rewards={<RewardsCard lang={lang} />}
         onGateChange={changeGate} onSetGate={setGate} onAckGate={ackGate} onReset={() => { resetClock(); const f = trip && findFlight(trip.code); if (trip && f) setTrip({ code: trip.code, boardAt: nowMs() + f.boardInMin * 60000 }) }} />}
       {screen === 'place' && place && placeRoute && (
         <Place dir={dir} lang={lang} place={place} route={placeRoute} startPt={start.pt} startZone={start.zone} startLabel={positionShort(start, lang)}
@@ -251,7 +304,7 @@ export default function App() {
       )}
       {screen === 'trip' && flight && thePlan && basePlan && (
         <Trip dir={dir} lang={lang} flight={flight} plan={thePlan} base={basePlan} boardAt={flightBoardAt} stopKind={stopKind} setStopKind={setStopKind} startPt={start.pt} startId={startId} startLabel={positionShort(start, lang)}
-          profile={profId} onProfileEdit={() => setProfOpen(true)}
+          profile={profId} onProfileEdit={() => setProfOpen(true)} bag={bag} setBag={setBag}
           onStart={() => navigate({ ...route, screen: 'nav', code: flight.code, from: startId })} onBack={() => back({ screen: 'home' })} />
       )}
       {screen === 'nav' && flight && thePlan && (
@@ -259,6 +312,7 @@ export default function App() {
           onBack={() => back({ ...route, screen: 'trip', code: flight.code, from: startId })} />
       )}
       </div>
+      <RewardToast lang={lang} />
       {profOpen && <ProfileSheet lang={lang} value={profId} onPick={pickProfile} onClose={() => setProfOpen(false)} />}
       <AssistantToasts lang={lang} flight={myFlight} plan={myPlan} trip={trip} onOpen={() => navigate({ screen: 'myflight' })} />
       {!guiding && <TabBar tab={tabOf(screen)} lang={lang} onTab={onTab} />}
@@ -269,6 +323,7 @@ export default function App() {
 function markersOf(p: Plan, startPt: Pt, f: Flight): Marker[] {
   const m: Marker[] = [{ p: startPt, kind: 'start' }, { p: p.gate, kind: 'gate', label: f.gate }]
   if (!p.airside) m.push({ p: p.security, kind: 'security' })
+  if (p.checkin) m.push({ p: p.checkin, kind: 'stop' })
   if (p.passport) m.push({ p: p.passport, kind: 'security' })
   if (p.stop) m.push({ p: p.stop, kind: 'stop' })
   return m
@@ -282,8 +337,8 @@ function LevelTabs({ levels, level, setLevel, lang }: { levels: number[]; level:
   )
 }
 
-function Trip({ dir, lang, flight, plan: p, base, boardAt, stopKind, setStopKind, startPt, startId, startLabel, profile: profId, onProfileEdit, onStart, onBack }: {
-  dir: string; lang: Lang; flight: Flight; plan: Plan; base: Plan; boardAt: number; stopKind?: StopKind; setStopKind: (k?: StopKind) => void; startPt: Pt; startId: string; startLabel: string; profile: ProfileId | null; onProfileEdit: () => void; onStart: () => void; onBack: () => void
+function Trip({ dir, lang, flight, plan: p, base, boardAt, stopKind, setStopKind, startPt, startId, startLabel, profile: profId, onProfileEdit, bag, setBag, onStart, onBack }: {
+  dir: string; lang: Lang; flight: Flight; plan: Plan; base: Plan; boardAt: number; stopKind?: StopKind; setStopKind: (k?: StopKind) => void; startPt: Pt; startId: string; startLabel: string; profile: ProfileId | null; onProfileEdit: () => void; bag: boolean; setBag: (b: boolean) => void; onStart: () => void; onBack: () => void
 }) {
   const levels = [...new Set(p.legs.flatMap((l) => l.path.map((q) => q.l)))].sort((a, b) => a - b)
   const [level, setLevel] = useState(p.gate.l)
@@ -293,6 +348,10 @@ function Trip({ dir, lang, flight, plan: p, base, boardAt, stopKind, setStopKind
   const margin = inMin - p.totalMin
   const StopIcon = stopKind ? KIND_ICON[stopKind] : Sparkles
   const prof = profile(), ProfIcon = PROFILE_ICON[prof.id]
+  // Bag drop usually closes an hour before departure: the traveller must reach check-in before then.
+  const bagBy = boardAt + (BOARD_BEFORE_MIN - BAGDROP_CLOSES_BEFORE_DEP_MIN) * 60000
+  const toCheckin = p.legs.find((l) => l.kind === 'toCheckin')
+  const bagLate = !!toCheckin && now + (toCheckin.metres / WALK + BAGDROP_MIN * 60) * 1000 > bagBy
   return (
     <main className="detail screen" data-dir={dir}>
       <div className="detail-map">
@@ -314,6 +373,7 @@ function Trip({ dir, lang, flight, plan: p, base, boardAt, stopKind, setStopKind
         <ol className="timeline">
           <li><span className="tl-dot start" /><div><b>{startLabel}</b></div></li>
           <li><span className="tl-ico"><Footprints size={14} /></span><div className="muted">{t(lang, 'walk')} · {p.walkMin} min</div></li>
+          {p.checkin && <li><span className="tl-dot stop"><Luggage size={12} /></span><div><b>{t(lang, 'bagZone', { n: p.checkin.name ?? '' })}</b><div className={'muted' + (bagLate ? ' warn' : '')}>{t(lang, 'bagBy', { t: hhmm(new Date(bagBy)), n: p.checkinMin })}</div></div></li>}
           {!p.airside && <li><span className="tl-dot security"><ShieldCheck size={12} /></span><div><b>{t(lang, 'security')} {p.security.name}</b><div className="muted">{t(lang, 'wait', { n: p.waitMin })}{p.lane ? ` · ${t(lang, p.lane === 'priority' ? 'lanePriority' : 'laneAssisted')}` : ''}</div></div></li>}
           {p.passportMin > 0 && <li><span className="tl-dot security"><BookUser size={12} /></span><div><b>{t(lang, 'passport')}</b><div className="muted">{t(lang, 'passportWhy', { n: p.passportMin })}</div></div></li>}
           {p.stop && stopKind && <li><span className="tl-dot stop"><StopIcon size={12} /></span><div><b>{p.stop.name ?? t(lang, STOP_NAME[stopKind])}</b><div className="muted">{p.stopMin} min</div></div></li>}
@@ -331,6 +391,14 @@ function Trip({ dir, lang, flight, plan: p, base, boardAt, stopKind, setStopKind
         {prof.explain && <div className="tips"><b>{t(lang, 'tipsTitle')}</b><ul><li>{t(lang, 'tipSecurity')}</li>{p.passportMin > 0 && <li>{t(lang, 'tipPassport')}</li>}<li>{t(lang, 'tipGate')}</li></ul></div>}
         {prof.id === 'prm' && <div className="tips"><b>{t(lang, 'tipPrmTitle')}</b><ul><li>{t(lang, 'tipPrm')}</li></ul></div>}
         <a className="guide-link" href={`/parcours/${encodeURIComponent(flight.code.replace(/\s+/g, ''))}?from=${startId}`}><ListChecks size={18} aria-hidden /> <span><b>{t(lang, 'guideLink')}</b><small>{t(lang, 'guideLinkSub')}</small></span></a>
+        {!p.airside && <>
+          <h3 className="sub-h">{t(lang, 'bagQ')}</h3>
+          <div className="chips">
+            <button className={!bag ? 'on' : ''} onClick={() => setBag(false)}>{t(lang, 'bagNo')}</button>
+            <button className={bag ? 'on' : ''} onClick={() => setBag(true)}>{t(lang, 'bagYes')}{bag && p.checkin ? ` ${t(lang, 'stopAdds', { n: p.checkinMin })}` : ''}</button>
+          </div>
+          {p.checkin && <p className={'hint' + (bagLate ? ' warn' : '')}>{t(lang, bagLate ? 'bagLate' : 'bagHint', { t: hhmm(new Date(bagBy)) })}</p>}
+        </>}
         <h3 className="sub-h">{t(lang, 'addStop')}</h3>
         <div className="chips">
           <button className={!stopKind ? 'on' : ''} onClick={() => setStopKind(undefined)}>{t(lang, 'none')}</button>
@@ -395,6 +463,8 @@ function Nav({ dir, lang, legs, steps, markers, title, onBack }: { dir: string; 
   const go = (d: number) => { haptic(); if (!reducedMotion()) setHop({ from: dot, k: 0 }); setI((x) => Math.max(0, Math.min(steps.length - 1, x + d))); setFrac(0) }
   const Icon = STEP_ICON[step.kind]
   const done = i === steps.length - 1
+  // Extime Rewards mock-up: reaching the destination with guidance earns points (once per destination and day).
+  useEffect(() => { if (done && steps.length > 1) award('guide', `${title}:${new Date().toDateString()}`) }, [done, steps.length, title])
   // Voice guidance: reads each new step aloud (hands busy with luggage or kids, low vision).
   const canSpeak = typeof window !== 'undefined' && 'speechSynthesis' in window
   const [voice, setVoiceState] = useState<boolean>(() => canSpeak && load('voice', false))
