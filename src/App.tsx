@@ -12,7 +12,7 @@ import { RewardsCard, RewardToast } from './Rewards'
 import { award } from './rewards'
 import { t } from './i18n'
 import { easeInOut, reducedMotion } from './motion'
-import type { Pt } from './router'
+import { runsOf, type Pt } from './router'
 import { href, tabOf, useRoute, type Route, type Tab } from './route'
 import { load, save } from './storage'
 import { DemoPill, TabBar, haptic, placeLabel, placeWhere } from './ui'
@@ -32,26 +32,6 @@ export interface Step { kind: StepKind; text: string; sub?: string; level: numbe
 /** Where the traveller is in a guidance: shared with the assistant card, which follows it. */
 export interface Progress { code: string; i: number; n: number; text: string; remainingMin: number; leftHome: boolean; passedSecurity: boolean; done: boolean }
 type Marker = { p: Pt; kind: 'start' | 'security' | 'stop' | 'gate'; label?: string }
-
-/** Split a same-level polyline into straight runs: a new run starts at every turn sharper than 30°. */
-function runsOf(seg: Pt[]): { pts: Pt[]; m: number; turn: number }[] {
-  const runs: { pts: Pt[]; m: number; turn: number }[] = []
-  const head = (a: Pt, b: Pt) => Math.atan2(b.y - a.y, b.x - a.x)
-  for (let i = 1; i < seg.length; i++) {
-    const a = seg[i - 1], b = seg[i], m = Math.hypot(b.x - a.x, b.y - a.y)
-    if (m < 0.5) continue
-    const last = runs[runs.length - 1]
-    if (last) {
-      const lp = last.pts
-      let d = head(a, b) - head(lp[lp.length - 2], lp[lp.length - 1])
-      d = Math.atan2(Math.sin(d), Math.cos(d)) // -π..π, > 0 = left (map y points up)
-      // Tiny runs (< 8 m) are smoothing noise: fold them into the previous run.
-      if (Math.abs(d) < Math.PI / 6 || last.m < 8) { lp.push(b); last.m += m; continue }
-      runs.push({ pts: [a, b], m, turn: d })
-    } else runs.push({ pts: [a, b], m, turn: 0 })
-  }
-  return runs
-}
 
 /** The point at a fraction of a polyline's length. */
 function along(path: Pt[], frac: number): Pt {

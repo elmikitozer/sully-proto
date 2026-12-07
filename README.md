@@ -10,13 +10,22 @@ npm run lint
 ```
 
 ## Code
-- `prep_data.py`: turns Baptiste's data (`orly-3d-passation/visualiser/public/orly_*.json`) into `src/data.json`: floor plans of levels -1 to 2, walkable grid (zones minus walls, 1.5 m cells), POIs (security, food, toilets, info, gates), lifts.
-- `src/router.ts`: multi-level Dijkstra on the grid, lifts link the levels, path smoothing.
+- `prep_data.py`: turns Baptiste's data (`orly-3d-passation/visualiser/public/orly_*.json`) into `data/floorplan.json`: floor plans of levels -1 to 2 (zone and structure polygons) and lifts. Run from the repo root.
+- `tools/build_map.py`: builds `src/map.json`, the only map file the app loads, from `data/floorplan.json` and `src/pois.json` (see "Map and routes" below). Run from the repo root: `python3 tools/build_map.py` (about 40 s; needs numpy, scipy, scikit-image, shapely, networkx, pillow). `--debug DIR` writes a picture of each level's walkways.
+- `src/router.ts`: Dijkstra on the walkway network, lifts link the levels, security checkpoints link the two zones; route smoothing, and `runsOf` (the straight stretches the directions are told by).
 - `src/model.ts`: demo flights, gates (real positions, made-up numbers), security checkpoint choice (walk + simulated queue), stops chosen by the traveller (`plan`, and `stopOptions`: each candidate place with the minutes it adds).
 - `src/Stops.tsx`: stop picker (which café, which toilets), with the time each one adds. `src/departure.ts`: leaving from an address (national address base, transport mode, estimated time; start id `home`). `src/Voice.tsx`: voice search (browser speech recognition) in the search fields.
 - `src/route.ts`: URL of each screen (`/`, `/flight/TO4758?from=m14&stop=212,87` (stops are place ids), `/flight/SL1204/go`), browser back button.
 - `src/storage.ts`: what the app remembers between visits (language, start point, last trip).
 - `src/App.tsx`, `src/MapView.tsx`: Home / Trip / Guidance screens, SVG map, FR/EN.
+
+## Map and routes
+`tools/build_map.py` reads the floor plans once and writes what the app needs:
+- **What is where.** Every zone polygon of the plan is sorted into public floor, restricted floor (after security) or outdoor ground (roads, forecourts, car parks), by hand for the big areas (`CFG` at the top of the script) and by containment for the rest. The public / restricted flag the airport gives each place is the reference.
+- **Walkways.** The centre line of every corridor and hall, per level and per side of security, plus short cuts across open halls where two points see each other. Every place, lift and start point is tied to the nearest walkway. A route follows this network, so it stays in the corridors and never crosses a shop, a wall or the road outside.
+- **Security.** The public side and the restricted side are linked only at the security checkpoints, one way. A lift links two levels only when both ends are on the same side. So a trip to a gate goes through a real checkpoint, and nothing in the restricted zone is offered as reachable "before security".
+- **Assumed, not in the plan:** the stairs down to the bus gates (A01-A05, C09, C10), listed in `STAIRS`. The baggage reclaim halls (arrivals) are not linked to the public side.
+- **Drawn shapes:** ground, building outline, public and restricted floors, rooms tinted by what they hold (shop, food, toilets, lounge, check-in desks), thin walls. `src/MapView.tsx` draws them; colours are the `--m-*` tokens in `src/index.css` (light and dark).
 
 ## Flights, profile, position
 - `src/flights-data.ts`: the real Paris-Orly departure programme of Monday 7 Dec 2026 (flight number, airline, destination, scheduled time), replayed every day. The home screen suggests two departures about 2, 3 and 4 hours ahead and never one that has left. Not live: no delays, no cancellations. Gates are not published in advance, so `simGate` in `src/model.ts` gives each flight a plausible gate of its airline's terminal, shown as simulated; the traveller can type the real one in "My flight". A flight that is not in the programme is entered by hand (gate + boarding time).
@@ -29,7 +38,7 @@ npm run lint
 
 ## Data sources
 
-- Floor plans and lifts: public parisaeroport.fr map, via `prep_data.py`.
+- Floor plans and lifts: public parisaeroport.fr map, via `prep_data.py` (`data/floorplan.json`), then `tools/build_map.py`.
 - Every point of interest (gates, security checkpoints, passport control, check-in, shops, food outlets, toilets, services, transport), with its official name, category, terminal and public / restricted zone: the airport's public interactive plan (parisaeroport.fr/planpoi), read on 25 Nov 2026 into `data/adp_orly_poi.txt` and built by `tools/build_pois.py` into `src/pois.json`. Not open data: fine for a student prototype, ask ADP before any public launch. No ADP photo or description text is copied.
 - Flights: public Orly departure boards read on 7 Dec 2026 (schedule snapshot). Airline terminals: airportsdata.net (updated 27 Nov 2026). Gates, queue times and offers are simulated.
 - Photos of named shops and food outlets: Google Places API (New), through `api/photo.ts`. Set `GOOGLE_PLACES_KEY` in the Vercel project; without it the app shows its illustrations.

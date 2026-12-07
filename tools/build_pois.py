@@ -9,7 +9,7 @@ Run from the repo root: python3 tools/build_pois.py
 """
 import json, math, re, collections
 
-D = json.load(open('src/data.json'))
+D = json.load(open('data/floorplan.json'))
 pj = D['proj']
 txt = open('data/adp_orly_poi.txt', encoding='utf-8').read()
 d, r = txt.split('\nROWS\n')

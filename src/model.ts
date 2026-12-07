@@ -1,4 +1,4 @@
-import { data, dijkstra, nodeOf, pathTo, pathLength, type Poi, type Pt } from './router'
+import { data, dijkstra, isCheckpointEntry, nodeOf, pathTo, pathLength, startPt, type Poi, type Pt } from './router'
 import { onProfileChange, profile, type Lane } from './profile'
 import { load, save } from './storage'
 import { nowMs } from './clock'
@@ -24,7 +24,8 @@ export const checkpoints: Checkpoint[] = (() => {
     if (g) g.push(p); else groups.push([p])
   }
   const perTerminal: Record<string, number> = {}
-  const heads = groups.map((g) => ({ g, head: withTerminal(g.find((p) => !p.name) ?? g[0]) })).sort((a, b) => a.head.x - b.head.x)
+  // Only checkpoints with a way in from the public halls (the plan also draws transfer checkpoints, reached from the inside).
+  const heads = groups.map((g) => ({ g, head: withTerminal(g.find((p) => !p.name) ?? g[0]) })).filter((x) => isCheckpointEntry(x.head)).sort((a, b) => a.head.x - b.head.x)
   for (const { head } of heads) perTerminal[head.terminal!] = (perTerminal[head.terminal!] ?? 0) + 1
   const seen: Record<string, number> = {}
   return heads.map(({ g, head }, id) => {
@@ -108,9 +109,10 @@ export interface Start { id: string; label: { fr: string; en: string }; pt: Pt }
 /** Which side of security a place is on, as given by the airport's plan. A checkpoint is the border itself. */
 export type Zone = 'public' | 'airside'
 export const starts: Start[] = [
-  { id: 'm14', label: { fr: 'Métro 14 (Orly 3)', en: 'Metro line 14 (Orly 3)' }, pt: { l: 0, x: -320, y: -95 } },
-  { id: 'o1', label: { fr: 'Entrée Orly 1', en: 'Orly 1 entrance' }, pt: { l: 0, x: -520, y: 140 } },
-  { id: 'o4', label: { fr: 'Entrée Orly 4', en: 'Orly 4 entrance' }, pt: { l: 0, x: 420, y: 40 } },
+  // Positions are prepared with the map (tools/build_map.py), on the public walkways.
+  { id: 'm14', label: { fr: 'Métro 14 (Orly 3)', en: 'Metro line 14 (Orly 3)' }, pt: startPt('m14') },
+  { id: 'o1', label: { fr: 'Entrée Orly 1', en: 'Orly 1 entrance' }, pt: startPt('o1') },
+  { id: 'o4', label: { fr: 'Entrée Orly 4', en: 'Orly 4 entrance' }, pt: startPt('o4') },
 ]
 
 // --- Itinerary --------------------------------------------------------------
@@ -298,13 +300,14 @@ export const zoneOf = (p: Poi): Zone | undefined =>
   p.c === 'gate' ? 'airside' : p.c === 'security' && !p.sub ? undefined : p.z === 'r' ? 'airside' : p.z === 'p' ? 'public' : undefined
 /** Checkpoint used to go between `from` and a place on the other side of security, with its queue. */
 export function gateQueue(from: Pt, to: Pt & { terminal?: string }): { cp: Checkpoint; wait: number } | null {
-  const f = fieldFrom(from)
+  const f = fieldFrom(from), n = nodeOf(to)
   let best: { cp: Checkpoint; wait: number; t: number } | null = null
-  const own = checkpoints.filter((cp) => cp.terminal === to.terminal)
-  for (const cp of own.length ? own : checkpoints) {
-    const d = f.dist[nodeOf(cp)]; if (!isFinite(d)) continue
+  for (const cp of checkpoints) {
+    // Real walk on both sides: to the checkpoint on the public side, then from it inside the restricted zone.
+    const c = nodeOf(cp), d = f.dist[c] + fieldOf(c).dist[n]
+    if (!isFinite(d)) continue
     const w = queueFor(cp).min
-    const t = (d + Math.hypot(cp.x - to.x, cp.y - to.y) + (cp.l === to.l ? 0 : 60)) / WALK / 60 + w
+    const t = d / WALK / 60 + w
     if (!best || t < best.t) best = { cp, wait: w, t }
   }
   return best
