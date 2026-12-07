@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { SullyDog } from '../Sully'
+import { SullyLive } from '../SullyLive'
 import { Bell, BellRing, Check, Clock, FastForward, Navigation, PlaneTakeoff, RotateCcw, Shuffle, Trash2, TriangleAlert } from 'lucide-react'
 import { isGate, type Flight, type Lang, type Plan } from '../model'
 import { t } from '../i18n'
@@ -57,7 +57,7 @@ export default function MyFlight({ dir, lang, flight, plan, boardAt, trip, progr
   const [perm, setPerm] = useState(() => (typeof Notification !== 'undefined' ? Notification.permission : 'denied'))
   if (!flight || !boardAt) return (
     <main className="myflight screen empty" data-dir={dir}>
-      <div className="empty-art"><SullyDog mood="sleep" size={210} /></div>
+      <div className="empty-art"><SullyLive sequence={['sleep', 'sleeping']} size={150} tap={[]} /></div>
       <h1>{t(lang, 'noFlightTitle')}</h1>
       <p className="muted">{t(lang, 'noFlightBody')}</p>
       <button className="primary" onClick={onAdd}>{t(lang, 'addFlight')}</button>
@@ -113,7 +113,7 @@ export default function MyFlight({ dir, lang, flight, plan, boardAt, trip, progr
 
       {plan && phase && ms && (
         <section className={'card assistant ' + phase}>
-          <div className="assistant-head"><span className="pulse" aria-hidden /><b>{t(lang, 'assistant')}</b></div>
+          <div className="assistant-head"><span className="pulse" aria-hidden /><b>{t(lang, 'assistant')}</b><SullyLive sequence={['wink', 'idle']} size={58} tap={['jump', 'wink']} className="assistant-dog" /></div>
           <p className="assistant-now">{pr ? progressText(pr, lang, flight, now) : phaseText(phase, lang, flight, plan, boardAt)}</p>
           {pr && !pr.done && <p className="assistant-step">{t(lang, 'progNow', { s: pr.text })}</p>}
           <ol className="milestones">

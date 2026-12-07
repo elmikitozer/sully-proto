@@ -1,5 +1,6 @@
-import { useMemo, useState } from 'react'
-import { SullyDog, SullySays } from '../Sully'
+import { useEffect, useMemo, useState } from 'react'
+import { RunIn, SullySays } from '../Sully'
+import { SullyLive, preloadClips } from '../SullyLive'
 import { ArrowUpRight, Search } from 'lucide-react'
 import { findFlight, gates, parseHm, suggestedFlights, type CustomFlight, type Flight, type Lang, type Plan, type Position } from '../model'
 import { BOARD_BEFORE_MIN, SCHEDULE_DATE } from '../flights-data'
@@ -28,6 +29,7 @@ interface Props {
 const inText = (lang: Lang, min: number) => t(lang, 'inMin', { n: min })
 
 export default function Home({ dir, lang, query, setQuery, err, pos, setStart, submit, onCustom, current, boardAt, plan, trip, progress, onAckGate, ideas, onContinue, onShortcut, profile, onProfile, onProfileEdit, here, rewards }: Props) {
+  useEffect(() => preloadClips(['arrive', 'wave', 'talk', 'idle']), [])
   const now = useNow(5000)
   const mins = boardAt ? Math.max(0, Math.round((boardAt - now) / 60000)) : 0
   const phase = boardAt && plan ? phaseAt(now, milestones(boardAt, plan)) : null
@@ -42,7 +44,7 @@ export default function Home({ dir, lang, query, setQuery, err, pos, setStart, s
       <GateBanner lang={lang} trip={trip} plan={plan} onSee={onContinue} onAck={onAckGate} />
       {current && boardAt ? (
         <button className={'hero' + (phase ? ' ' + phase : '')} aria-label={t(lang, 'continueGate')} onClick={() => { haptic(); onContinue() }}>
-          <SullyDog mood={progress ? 'trot' : phase === 'hurry' || phase === 'boarding' ? 'alert' : phase === 'go' ? 'point' : 'proud'} size={50} className="hero-dog" />
+          <SullyLive sequence={phase === 'go' || phase === 'hurry' || phase === 'boarding' ? ['talk', 'idle'] : ['idle']} size={62} className="hero-dog" />
           <span className="sign-top"><b translate="no">{current.code}</b><span>{current.custom ? t(lang, 'yourFlight') : current.city[lang]}</span><span className="sign-time">{hhmm(new Date(boardAt))}</span></span>
           <span className="sign-main">
             <span className="sign-gate"><small>{t(lang, 'gate')}</small><b>{current.gate}</b></span>
@@ -53,7 +55,7 @@ export default function Home({ dir, lang, query, setQuery, err, pos, setStart, s
         </button>
       ) : (
         <section className="welcome">
-          <SullySays text={t(lang, 'tagline')} size={120} />
+          <RunIn duration={1400} runner={<SullyLive sequence={['run']} size={112} tap={[]} />}><SullySays text={t(lang, 'tagline')} dog={<SullyLive sequence={['arrive', 'wave', 'talk', 'idle']} size={130} />} /></RunIn>
         </section>
       )}
 

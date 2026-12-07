@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { Lockup, SullyDog, SullySays, Wordmark, type Mood } from './Sully'
+import { Lockup, SullySays, Wordmark, type Mood } from './Sully'
+import { SullyLive } from './SullyLive'
 import type { Lang } from './model'
 import type { ProfileId } from './profile'
 import { ProfileChoices } from './Profile'
@@ -29,13 +30,13 @@ export default function Onboarding({ lang, setLang, profile, onProfile, onDone }
       </div>
       {ask ? (
         <div key="ask" className="onb-slide ask">
-          <SullySays text={t(lang, 'profileQ')} size={120} />
+          <SullySays text={t(lang, 'profileQ')} dog={<SullyLive sequence={['talk', 'idle']} size={130} />} />
           <p>{t(lang, 'profileWhy')}</p>
           <ProfileChoices lang={lang} value={profile} onPick={onProfile} />
         </div>
       ) : (
         <div key={i} className="onb-slide">
-          <div className="onb-art">{s.mood === 'logo' ? <Lockup size={210} /> : <SullyDog mood={s.mood} size={170} />}</div>
+          <div className="onb-art">{s.mood === 'logo' ? <Lockup size={210} /> : s.mood === 'trot' ? <div className="run-across"><SullyLive sequence={['run']} size={130} tap={[]} /></div> : <SullyLive sequence={['idle']} size={170} />}</div>
           <h1>{t(lang, s.title)}</h1>
           <p>{t(lang, s.body)}</p>
         </div>
