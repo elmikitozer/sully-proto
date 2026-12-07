@@ -598,3 +598,30 @@ input, select, a { touch-action: manipulation }
 .rw-toast small { font-size: 12px; opacity: .75 }
 .app.guiding ~ .rw-toast, .guiding .rw-toast { bottom: auto; top: calc(72px + env(safe-area-inset-top, 0px)) }
 .muted.warn { color: var(--warn) }
+
+/* Stops on the way: the chosen ones, and the picker where each place shows the time it adds */
+.stoplist { list-style: none; margin: 0; padding: 0; display: grid; background: var(--card); border: 1px solid var(--line); border-radius: var(--r-lg); overflow: hidden }
+.stoplist li { display: flex; align-items: center; gap: 10px; padding: 8px 6px 8px 12px }
+.stoplist li + li { border-top: 1px solid var(--line) }
+.stoplist li > svg { flex: none; color: var(--muted) }
+.stoplist li > button { flex: none; width: 44px; height: 44px; border: 0; background: none; color: var(--muted); display: grid; place-items: center; border-radius: 999px }
+.stopnum { flex: none; width: 22px; height: 22px; border-radius: 999px; background: var(--ink); color: var(--bg); font-size: 12px; font-weight: 700; display: grid; place-items: center }
+.stopsum { margin: 0; font-size: 14px; font-weight: 600 }
+.chips button:disabled { opacity: .45 }
+.chips button svg { vertical-align: -2px }
+.stopopts button { align-items: flex-start; min-height: 64px }
+.stopopts .pl-main b { white-space: normal }
+.stopadd { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; text-align: right; max-width: 38% }
+.stopadd b { font-family: var(--display); font-size: 20px; font-weight: 700; line-height: 1.1; white-space: nowrap }
+.stopadd small { font-size: 12px; font-weight: 600; line-height: 1.25 }
+.pass-count b small { font-size: 16px; font-weight: 600; color: var(--muted) }
+
+/* Voice search: microphone in the search fields */
+.inputicon .mic { position: absolute; right: 4px; width: 40px; height: 40px; border: 0; border-radius: 999px; background: none; color: var(--ink); display: grid; place-items: center }
+.inputicon .mic.on { background: var(--warn); color: #fff; animation: micPulse 1.3s ease-in-out infinite }
+.inputicon:has(.mic) input { padding-right: 48px }
+.inputicon:has(.mic) .clear { right: 46px }
+.inputicon:has(.mic):has(.clear) input { padding-right: 82px }
+.mic-msg { position: absolute; left: 0; right: 0; top: calc(100% + 6px); z-index: 6; background: var(--ink); color: var(--bg); font-size: 13px; font-weight: 500; line-height: 1.35; padding: 8px 12px; border-radius: var(--r-md); box-shadow: var(--shadow-2) }
+@keyframes micPulse { 0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--warn) 45%, transparent) } 50% { box-shadow: 0 0 0 8px transparent } }
+@media (prefers-reduced-motion: reduce) { .inputicon .mic.on { animation: none } }

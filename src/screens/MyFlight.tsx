@@ -86,7 +86,9 @@ export default function MyFlight({ dir, lang, flight, plan, boardAt, trip, onGui
         </div>
         <div className="pass-tear" aria-hidden />
         <div className="pass-count">
-          <span>{t(lang, 'boardsIn')}</span><b className="mono">{left > 0 ? `${mm}:${String(ss).padStart(2, '0')}` : '0:00'}</b>
+          <span>{t(lang, 'boardsIn')}</span><b className="mono">{mm >= 60
+            ? <>{Math.floor(mm / 60)}<small> {t(lang, 'hShort')} </small>{String(mm % 60).padStart(2, '0')}<small> {t(lang, 'minShort')}</small></>
+            : <>{mm}<small> {t(lang, 'minShort')} </small>{String(ss).padStart(2, '0')}<small> s</small></>}</b>
         </div>
       </article>
 

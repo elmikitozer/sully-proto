@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ListChecks, Luggage, MapPin, X, ArrowUpDown, BookUser, ChevronLeft, Volume2, VolumeX, CornerUpLeft, CornerUpRight, Footprints, Pause, Play, Plane, ShieldCheck, SkipBack, SkipForward, Sparkles } from 'lucide-react'
+import { ListChecks, Luggage, MapPin, Plus, X, ArrowUpDown, BookUser, ChevronLeft, Volume2, VolumeX, CornerUpLeft, CornerUpRight, Footprints, Pause, Play, Plane, ShieldCheck, SkipBack, SkipForward, Sparkles } from 'lucide-react'
 import MapView, { splitByLevel } from './MapView'
-import { BAGDROP_CLOSES_BEFORE_DEP_MIN, BAGDROP_MIN, DEFAULT_START, findFlight, isGate, placeById, places, plan, positionOf, routeToPlace, saveCustomFlight, STOP_MIN, WALK, type CustomFlight, type Flight, type Lang, type Place as PlaceT, type Plan, type PlaceKind, type StopKind } from './model'
+import { BAGDROP_CLOSES_BEFORE_DEP_MIN, BAGDROP_MIN, DEFAULT_START, findFlight, isGate, placeById, places, plan, positionOf, routeToPlace, saveCustomFlight, MAX_STOPS, STOP_KINDS, WALK, type CustomFlight, type Flight, type Lang, type Place as PlaceT, type Plan, type PlanOpts, type PlaceKind, type StopKind } from './model'
 import { BOARD_BEFORE_MIN } from './flights-data'
 import { details } from './details'
 import { chosenProfile, profile, setProfile, type ProfileId } from './profile'
 import { positionLabel, positionShort } from './Position'
 import { ProfileSheet, PROFILE_ICON } from './Profile'
+import { StopSheet } from './Stops'
 import { RewardsCard, RewardToast } from './Rewards'
 import { award } from './rewards'
 import { t } from './i18n'
@@ -14,7 +15,7 @@ import { easeInOut, reducedMotion } from './motion'
 import type { Pt } from './router'
 import { tabOf, useRoute, type Tab } from './route'
 import { load, save } from './storage'
-import { DemoPill, KIND_ICON, TabBar, haptic, placeLabel } from './ui'
+import { DemoPill, TabBar, haptic, placeLabel, placeWhere } from './ui'
 import Onboarding from './Onboarding'
 import { newGateFor, useMyTrip, withGate } from './assistant'
 import { nowMs, resetClock, useNow } from './clock'
@@ -138,16 +139,16 @@ export function walkSteps(path: Pt[], target: string, leg: number, lang: Lang): 
   return out
 }
 
-function buildSteps(p: Plan, lang: Lang, f: Flight, stopKind?: StopKind): Step[] {
+function buildSteps(p: Plan, lang: Lang, f: Flight): Step[] {
   const steps: Step[] = []
   p.legs.forEach((leg, li) => {
-    const target = leg.kind === 'toCheckin' ? t(lang, 'toCheckinT', { n: p.checkin?.name ?? '' }).trim() : leg.kind === 'toSecurity' ? t(lang, 'toSecurityT') : leg.kind === 'toPassport' ? t(lang, 'toPassportT') : leg.kind === 'toStop' ? (p.stop?.name ?? t(lang, (stopKind + 'Place') as never)) : t(lang, 'toGateT', { g: f.gate })
+    const target = leg.kind === 'toCheckin' ? t(lang, 'toCheckinT', { n: p.checkin?.name ?? '' }).trim() : leg.kind === 'toSecurity' ? t(lang, 'toSecurityT') : leg.kind === 'toPassport' ? t(lang, 'toPassportT') : leg.kind === 'toStop' && leg.stop ? (details(leg.stop.place).name ?? t(lang, (leg.stop.place.kind + 'Place') as never)) : t(lang, 'toGateT', { g: f.gate })
     steps.push(...walkSteps(leg.path, target, li, lang))
     const end = leg.path[leg.path.length - 1]
     if (leg.kind === 'toCheckin') steps.push({ kind: 'stop', text: t(lang, 'stepBag'), sub: t(lang, 'bagSub', { n: p.checkinMin }), level: end.l, path: [end], leg: li })
     if (leg.kind === 'toSecurity') steps.push({ kind: 'security', text: t(lang, 'stepSecurity', { n: p.security.name! }), sub: t(lang, 'wait', { n: p.waitMin }) + (p.lane ? ' · ' + t(lang, p.lane === 'priority' ? 'lanePriority' : 'laneAssisted') : '') + (profile().explain ? '. ' + t(lang, 'tipSecurity') : ''), level: end.l, path: [end], leg: li })
     if (p.passportMin && leg.kind === (p.passport ? 'toPassport' : 'toSecurity')) steps.push({ kind: 'security', text: t(lang, 'stepPassport'), sub: t(lang, 'wait', { n: p.passportMin }) + (profile().explain ? '. ' + t(lang, 'tipPassport') : ''), level: end.l, path: [end], leg: li })
-    if (leg.kind === 'toStop' && stopKind) steps.push({ kind: 'stop', text: t(lang, 'stepStop', { k: t(lang, (stopKind + 'Place') as never) }), sub: `${STOP_MIN[stopKind]} min`, level: end.l, path: [end], leg: li })
+    if (leg.kind === 'toStop' && leg.stop) steps.push({ kind: 'stop', text: t(lang, 'stepStop', { k: placeLabel(leg.stop.place, lang) }), sub: `${leg.stop.min} min`, level: end.l, path: [end], leg: li })
     if (leg.kind === 'toGate') steps.push({ kind: 'gate', text: t(lang, 'stepGate', { g: f.gate }), sub: t(lang, 'arrived') + (profile().explain ? ' ' + t(lang, 'tipGate') : ''), level: end.l, path: [end], leg: li })
   })
   return steps
@@ -196,7 +197,7 @@ export default function App() {
   const flight = useMemo(() => (baseFlight ? withGate(baseFlight, trip) : null), [baseFlight, trip])
   const place = route.pid != null ? placeById(route.pid) ?? null : null
   const startId = positionOf(route.from) ? route.from! : homeStart
-  const stopKind = route.stop
+  const stopPids = route.stops ?? NO_STOPS, stopKey = stopPids.join(',')
   const broken = ((route.screen === 'trip' || route.screen === 'nav') && !flight) || ((route.screen === 'place' || route.screen === 'placeNav') && !place)
   const screen = broken ? 'home' : route.screen
 
@@ -235,10 +236,11 @@ export default function App() {
   const homePos = positionOf(homeStart)!
   const homeStartPt = homePos.pt
   /* eslint-disable react-hooks/exhaustive-deps */
-  const thePlan = useMemo(() => (flight ? plan(start.pt, flight, stopKind, { zone: start.zone, bag }) : null), [flight, startId, stopKind, profId, bag])
-  const basePlan = useMemo(() => (flight ? plan(start.pt, flight, undefined, { zone: start.zone, bag }) : null), [flight, startId, profId, bag])
+  const planOpts = useMemo<PlanOpts>(() => ({ zone: start.zone, bag, stayOf }), [startId, bag])
+  const thePlan = useMemo(() => (flight ? plan(start.pt, flight, stopPids, planOpts) : null), [flight, startId, stopKey, profId, bag])
+  const basePlan = useMemo(() => (flight ? plan(start.pt, flight, NO_STOPS, planOpts) : null), [flight, startId, profId, bag])
   const myPlan = useMemo(() => (myFlight ? plan(homeStartPt, myFlight, undefined, { zone: homePos.zone, bag }) : null), [myFlight, homeStart, profId, bag])
-  const steps = useMemo(() => (thePlan && flight ? buildSteps(thePlan, lang, flight, stopKind) : []), [thePlan, lang, flight, stopKind])
+  const steps = useMemo(() => (thePlan && flight ? buildSteps(thePlan, lang, flight) : []), [thePlan, lang, flight])
   const placeRoute = useMemo(() => (place ? routeToPlace(start.pt, place, start.zone) : null), [place, startId, profId])
   /* eslint-enable react-hooks/exhaustive-deps */
   const placeSteps = useMemo<Step[]>(() => {
@@ -256,7 +258,7 @@ export default function App() {
   }
   /** Flight not in the programme: the traveller gives the gate and boarding time from the boarding pass. */
   const addCustom = (c: CustomFlight) => { saveCustomFlight(c); setCustomVer((v) => v + 1); setErr(false); setQuery(c.code); navigate({ screen: 'trip', code: c.code, from: homeStart }) }
-  const setStopKind = (k?: StopKind) => flight && navigate({ screen: 'trip', code: flight.code, from: startId, stop: k }, { replace: true })
+  const setStops = (pids: number[]) => flight && navigate({ screen: 'trip', code: flight.code, from: startId, stops: pids }, { replace: true })
   const onTab = (tab: Tab) => {
     if (tab === tabOf(screen) && (screen === 'home' || screen === 'explore' || screen === 'myflight')) return window.scrollTo({ top: 0, behavior: 'smooth' })
     navigate({ screen: tab })
@@ -303,7 +305,7 @@ export default function App() {
           onBack={() => back({ screen: 'place', pid: place.pid, from: startId })} />
       )}
       {screen === 'trip' && flight && thePlan && basePlan && (
-        <Trip dir={dir} lang={lang} flight={flight} plan={thePlan} base={basePlan} boardAt={flightBoardAt} stopKind={stopKind} setStopKind={setStopKind} startPt={start.pt} startId={startId} startLabel={positionShort(start, lang)}
+        <Trip dir={dir} lang={lang} flight={flight} plan={thePlan} base={basePlan} boardAt={flightBoardAt} setStops={setStops} planOpts={planOpts} startPt={start.pt} startId={startId} startLabel={positionShort(start, lang)}
           profile={profId} onProfileEdit={() => setProfOpen(true)} bag={bag} setBag={setBag}
           onStart={() => navigate({ ...route, screen: 'nav', code: flight.code, from: startId })} onBack={() => back({ screen: 'home' })} />
       )}
@@ -325,7 +327,7 @@ function markersOf(p: Plan, startPt: Pt, f: Flight): Marker[] {
   if (!p.airside) m.push({ p: p.security, kind: 'security' })
   if (p.checkin) m.push({ p: p.checkin, kind: 'stop' })
   if (p.passport) m.push({ p: p.passport, kind: 'security' })
-  if (p.stop) m.push({ p: p.stop, kind: 'stop' })
+  for (const x of p.stops) m.push({ p: x.place, kind: 'stop' })
   return m
 }
 
@@ -337,8 +339,8 @@ function LevelTabs({ levels, level, setLevel, lang }: { levels: number[]; level:
   )
 }
 
-function Trip({ dir, lang, flight, plan: p, base, boardAt, stopKind, setStopKind, startPt, startId, startLabel, profile: profId, onProfileEdit, bag, setBag, onStart, onBack }: {
-  dir: string; lang: Lang; flight: Flight; plan: Plan; base: Plan; boardAt: number; stopKind?: StopKind; setStopKind: (k?: StopKind) => void; startPt: Pt; startId: string; startLabel: string; profile: ProfileId | null; onProfileEdit: () => void; bag: boolean; setBag: (b: boolean) => void; onStart: () => void; onBack: () => void
+function Trip({ dir, lang, flight, plan: p, base, boardAt, setStops, planOpts, startPt, startId, startLabel, profile: profId, onProfileEdit, bag, setBag, onStart, onBack }: {
+  dir: string; lang: Lang; flight: Flight; plan: Plan; base: Plan; boardAt: number; setStops: (pids: number[]) => void; planOpts: PlanOpts; startPt: Pt; startId: string; startLabel: string; profile: ProfileId | null; onProfileEdit: () => void; bag: boolean; setBag: (b: boolean) => void; onStart: () => void; onBack: () => void
 }) {
   const levels = [...new Set(p.legs.flatMap((l) => l.path.map((q) => q.l)))].sort((a, b) => a - b)
   const [level, setLevel] = useState(p.gate.l)
@@ -346,7 +348,10 @@ function Trip({ dir, lang, flight, plan: p, base, boardAt, stopKind, setStopKind
   const board = new Date(boardAt)
   const inMin = Math.max(0, Math.round((boardAt - now) / 60000))
   const margin = inMin - p.totalMin
-  const StopIcon = stopKind ? KIND_ICON[stopKind] : Sparkles
+  const [picker, setPicker] = useState<StopKind | null>(null)
+  const chosen = p.stops.map((x) => x.place.pid)
+  const full = chosen.length >= MAX_STOPS
+  const stopRow = (x: Plan['stops'][number]) => { const d = details(x.place), Icon = d.icon; return <li key={x.place.pid}><span className="tl-dot stop"><Icon size={12} /></span><div><b>{placeLabel(x.place, lang)}</b><div className="muted">{d.subtitle[lang]} · {t(lang, 'stayMin', { n: x.min })}</div></div></li> }
   const prof = profile(), ProfIcon = PROFILE_ICON[prof.id]
   // Bag drop usually closes an hour before departure: the traveller must reach check-in before then.
   const bagBy = boardAt + (BOARD_BEFORE_MIN - BAGDROP_CLOSES_BEFORE_DEP_MIN) * 60000
@@ -367,16 +372,17 @@ function Trip({ dir, lang, flight, plan: p, base, boardAt, stopKind, setStopKind
             <h2 className="sheet-title">{flight.terminal} · {t(lang, 'gate')} {flight.gate}</h2>
             <div className="muted">{t(lang, 'boarding')} {hhmm(board)} ({t(lang, 'inMin', { n: inMin })})</div>
           </div>
-          <div className="total"><b key={p.totalMin} className="tick">{p.totalMin}</b><span>min</span></div>
+          <div className="total"><b key={p.totalMin} className="tick">{p.totalMin >= 60 ? `${Math.floor(p.totalMin / 60)} h ${String(p.totalMin % 60).padStart(2, '0')}` : p.totalMin}</b><span>{p.totalMin >= 60 ? t(lang, 'totalTrip') : 'min'}</span></div>
         </div>
         <div key={margin} className={(margin >= 10 ? 'ok' : 'warn') + ' tick marginline'}>{margin >= 0 ? t(lang, 'margin', { n: margin }) : t(lang, 'late', { n: -margin })}</div>
         <ol className="timeline">
           <li><span className="tl-dot start" /><div><b>{startLabel}</b></div></li>
           <li><span className="tl-ico"><Footprints size={14} /></span><div className="muted">{t(lang, 'walk')} · {p.walkMin} min</div></li>
           {p.checkin && <li><span className="tl-dot stop"><Luggage size={12} /></span><div><b>{t(lang, 'bagZone', { n: p.checkin.name ?? '' })}</b><div className={'muted' + (bagLate ? ' warn' : '')}>{t(lang, 'bagBy', { t: hhmm(new Date(bagBy)), n: p.checkinMin })}</div></div></li>}
+          {p.stops.filter((x) => x.zone === 'public').map(stopRow)}
           {!p.airside && <li><span className="tl-dot security"><ShieldCheck size={12} /></span><div><b>{t(lang, 'security')} {p.security.name}</b><div className="muted">{t(lang, 'wait', { n: p.waitMin })}{p.lane ? ` · ${t(lang, p.lane === 'priority' ? 'lanePriority' : 'laneAssisted')}` : ''}</div></div></li>}
           {p.passportMin > 0 && <li><span className="tl-dot security"><BookUser size={12} /></span><div><b>{t(lang, 'passport')}</b><div className="muted">{t(lang, 'passportWhy', { n: p.passportMin })}</div></div></li>}
-          {p.stop && stopKind && <li><span className="tl-dot stop"><StopIcon size={12} /></span><div><b>{p.stop.name ?? t(lang, STOP_NAME[stopKind])}</b><div className="muted">{p.stopMin} min</div></div></li>}
+          {p.stops.filter((x) => x.zone === 'airside').map(stopRow)}
           <li><span className="tl-dot gate"><Plane size={12} /></span><div><b>{t(lang, 'gate')} {flight.gate}</b></div></li>
         </ol>
         {p.airside
@@ -400,19 +406,36 @@ function Trip({ dir, lang, flight, plan: p, base, boardAt, stopKind, setStopKind
           {p.checkin && <p className={'hint' + (bagLate ? ' warn' : '')}>{t(lang, bagLate ? 'bagLate' : 'bagHint', { t: hhmm(new Date(bagBy)) })}</p>}
         </>}
         <h3 className="sub-h">{t(lang, 'addStop')}</h3>
+        {p.stops.length > 0 && (
+          <ul className="stoplist">
+            {p.stops.map((x, i) => { const d = details(x.place), Icon = d.icon; return (
+              <li key={x.place.pid}>
+                <span className="stopnum" aria-hidden>{i + 1}</span>
+                <Icon size={18} aria-hidden />
+                <span className="pl-main"><b>{placeLabel(x.place, lang)}</b><span>{placeWhere(x.place, lang)}{x.zone === 'public' ? ` · ${t(lang, 'zoneBefore')}` : ''} · {t(lang, 'stayMin', { n: x.min })}</span></span>
+                <button onClick={() => { haptic(); setStops(chosen.filter((id) => id !== x.place.pid)) }} aria-label={t(lang, 'stopRemove', { p: placeLabel(x.place, lang) })}><X size={16} /></button>
+              </li>
+            ) })}
+          </ul>
+        )}
+        {p.stops.length > 0 && <p key={p.totalMin - base.totalMin} className="stopsum tick">{t(lang, 'stopsSum', { n: p.stops.length, m: p.totalMin - base.totalMin })}</p>}
         <div className="chips">
-          <button className={!stopKind ? 'on' : ''} onClick={() => setStopKind(undefined)}>{t(lang, 'none')}</button>
-          {(['restaurant', 'toilet', 'info'] as StopKind[]).map((k) => (
-            <button key={k} className={stopKind === k ? 'on' : ''} onClick={() => setStopKind(k)}>{t(lang, k)}{stopKind === k ? ` ${t(lang, 'stopAdds', { n: p.totalMin - base.totalMin })}` : ''}</button>
+          {STOP_KINDS.map((k) => (
+            <button key={k} disabled={full} aria-haspopup="dialog" onClick={() => { haptic(); setPicker(k) }}><Plus size={14} aria-hidden /> {t(lang, k)}</button>
           ))}
         </div>
+        <p className="hint">{t(lang, full ? 'stopsMax' : 'stopsHint', { n: MAX_STOPS })}</p>
+        {picker && <StopSheet lang={lang} kind={picker} start={startPt} flight={flight} stops={chosen} opts={planOpts} margin={margin}
+          onPick={(pid) => { setStops([...chosen, pid]); setPicker(null) }} onClose={() => setPicker(null)} />}
         <button className="primary sticky" onClick={() => { haptic(); onStart() }}>{t(lang, 'start')}</button>
       </section>
     </main>
   )
 }
 
-const STOP_NAME = { restaurant: 'nameRestaurant', toilet: 'nameToilet', info: 'nameInfo' } as const
+const NO_STOPS: number[] = []
+/** Time spent at a stop: the typical time of that kind of outlet (a coffee is quicker than a sit-down meal). */
+const stayOf = (p: PlaceT) => details(p).stayMin
 const STEP_ICON: Record<StepKind, typeof Footprints> = { walk: Footprints, left: CornerUpLeft, right: CornerUpRight, lift: ArrowUpDown, security: ShieldCheck, stop: Sparkles, gate: Plane }
 
 function Nav({ dir, lang, legs, steps, markers, title, onBack }: { dir: string; lang: Lang; legs: Pt[][]; steps: Step[]; markers: Marker[]; title: string; onBack: () => void }) {

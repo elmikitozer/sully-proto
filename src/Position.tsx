@@ -7,6 +7,7 @@ import { places, starts, type Lang, type Place, type Position } from './model'
 import { details } from './details'
 import { t } from './i18n'
 import { CAT_KEY, KindBadge, haptic, placeLabel, placeWhere } from './ui'
+import { VoiceButton, spokenSearch } from './Voice'
 
 const norm = (s: string) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
 /** Search in French and English: each word must start a word of the place ("porte 34", "gate 34", "orly 3"). */
@@ -48,6 +49,7 @@ function PositionSheet({ lang, current, onPick, onClose }: { lang: Lang; current
         <label className="inputicon big">
           <Search size={18} aria-hidden />
           <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder={t(lang, 'wherePh')} aria-label={t(lang, 'whereTitle')} enterKeyHint="search" />
+          <VoiceButton lang={lang} example={t(lang, 'voiceExHere')} onText={(text, final) => { if (!final) return setQ(text); const r = spokenSearch(text, matchesPlace); setQ(r.q || (r.cat ? t(lang, CAT_KEY[r.cat]) : text)) }} />
         </label>
         {q.trim() ? (
           hits.length ? (

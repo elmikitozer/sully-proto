@@ -12,8 +12,9 @@ npm run lint
 ## Code
 - `prep_data.py`: turns Baptiste's data (`orly-3d-passation/visualiser/public/orly_*.json`) into `src/data.json`: floor plans of levels -1 to 2, walkable grid (zones minus walls, 1.5 m cells), POIs (security, food, toilets, info, gates), lifts.
 - `src/router.ts`: multi-level Dijkstra on the grid, lifts link the levels, path smoothing.
-- `src/model.ts`: demo flights, gates (real positions, made-up numbers), security checkpoint choice (walk + simulated queue), optional stop.
-- `src/route.ts`: URL of each screen (`/`, `/flight/SL1204?from=m14&stop=toilet`, `/flight/SL1204/go`), browser back button.
+- `src/model.ts`: demo flights, gates (real positions, made-up numbers), security checkpoint choice (walk + simulated queue), stops chosen by the traveller (`plan`, and `stopOptions`: each candidate place with the minutes it adds).
+- `src/Stops.tsx`: stop picker (which café, which toilets), with the time each one adds. `src/Voice.tsx`: voice search (browser speech recognition) in the search fields.
+- `src/route.ts`: URL of each screen (`/`, `/flight/TO4758?from=m14&stop=212,87` (stops are place ids), `/flight/SL1204/go`), browser back button.
 - `src/storage.ts`: what the app remembers between visits (language, start point, last trip).
 - `src/App.tsx`, `src/MapView.tsx`: Home / Trip / Guidance screens, SVG map, FR/EN.
 

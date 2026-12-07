@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { ArrowUpRight, Search } from 'lucide-react'
-import { gates, parseHm, suggestedFlights, type CustomFlight, type Flight, type Lang, type Plan, type Position } from '../model'
+import { findFlight, gates, parseHm, suggestedFlights, type CustomFlight, type Flight, type Lang, type Plan, type Position } from '../model'
 import { BOARD_BEFORE_MIN, SCHEDULE_DATE } from '../flights-data'
 import { PROFILES, type ProfileId } from '../profile'
 import { ProfileChoices, PROFILE_ICON } from '../Profile'
@@ -9,6 +9,7 @@ import { useNow } from '../clock'
 import { milestones, phaseAt, type MyTrip } from '../assistant'
 import { GateBanner, phaseText } from './MyFlight'
 import { t } from '../i18n'
+import { VoiceButton, spokenFlight } from '../Voice'
 import { KindBadge, CAT_KEY, haptic } from '../ui'
 import type { PlaceKind } from '../model'
 
@@ -70,6 +71,7 @@ export default function Home({ dir, lang, query, setQuery, err, pos, setStart, s
           <span className="inputicon">
             <Search size={18} aria-hidden />
             <input value={query} placeholder={t(lang, 'flightPh')} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && submit()} autoCapitalize="characters" enterKeyHint="go" name="flight" autoComplete="off" spellCheck={false} />
+            <VoiceButton lang={lang} example={t(lang, 'voiceExFlight')} onText={(text, final) => { if (!final) return setQuery(text.toUpperCase()); const code = spokenFlight(text); setQuery(code); if (findFlight(code)) submit(code) }} />
           </span>
         </label>
         <PositionField lang={lang} pos={pos} onPick={setStart} />
