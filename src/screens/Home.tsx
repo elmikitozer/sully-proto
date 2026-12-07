@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { RunIn, SullyDog, SullySays } from '../Sully'
+import { SullyLive } from '../SullyLive'
 import { ArrowUpRight, Search } from 'lucide-react'
 import { findFlight, gates, parseHm, suggestedFlights, type CustomFlight, type Flight, type Lang, type Plan, type Position } from '../model'
 import { BOARD_BEFORE_MIN, SCHEDULE_DATE } from '../flights-data'
@@ -53,7 +54,7 @@ export default function Home({ dir, lang, query, setQuery, err, pos, setStart, s
         </button>
       ) : (
         <section className="welcome">
-          <RunIn size={96}><SullySays text={t(lang, 'tagline')} size={120} /></RunIn>
+          <RunIn duration={1700} runner={<SullyLive sequence={['run']} size={112} tap={[]} />}><SullySays text={t(lang, 'tagline')} dog={<SullyLive sequence={['wave', 'talk', 'idle']} size={130} />} /></RunIn>
         </section>
       )}
 

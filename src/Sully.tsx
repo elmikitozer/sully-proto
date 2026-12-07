@@ -69,20 +69,20 @@ export function SullyRun({ size = 90, className = '', style }: { size?: number; 
 }
 
 /** Sully runs in from the left edge of the screen to where he stands, then hands over to `children` (e.g. sitting and talking). */
-export function RunIn({ children, size = 100, duration = 1500 }: { children: React.ReactNode; size?: number; duration?: number }) {
+export function RunIn({ children, size = 100, duration = 1500, runner }: { children: React.ReactNode; size?: number; duration?: number; /** what runs in (default: the sprite run cycle) */ runner?: React.ReactNode }) {
   const reduce = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
   const [arrived, setArrived] = useState(!!reduce)
   useEffect(() => { if (arrived) return; const id = window.setTimeout(() => setArrived(true), duration); return () => clearTimeout(id) }, [arrived, duration])
   if (arrived) return <span className="runin-arrived">{children}</span>
   return (
     <span className="runin" style={{ ['--runin-ms' as string]: `${duration}ms` }}>
-      <SullyRun size={size} />
+      {runner ?? <SullyRun size={size} />}
     </span>
   )
 }
 
 /** Sully talking: the puppet speaks while the words type out in a bubble, then waits, paw raised. */
-export function SullySays({ text, size = 110, className = '' }: { text: string; size?: number; className?: string }) {
+export function SullySays({ text, size = 110, className = '', dog }: { text: string; size?: number; className?: string; /** replaces the talking puppet (e.g. the live video dog) */ dog?: React.ReactNode }) {
   const [n, setN] = useState(0)
   useEffect(() => {
     const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
@@ -95,7 +95,7 @@ export function SullySays({ text, size = 110, className = '' }: { text: string; 
   const done = n >= text.length
   return (
     <div className={'sully-says ' + className}>
-      <SullyDog mood="talk" size={size} talking={!done} />
+      {dog ?? <SullyDog mood="talk" size={size} talking={!done} />}
       <p className="bubble" aria-label={text}><span aria-hidden>{text.slice(0, n)}</span><span className="bubble-rest" aria-hidden>{text.slice(n)}</span></p>
     </div>
   )

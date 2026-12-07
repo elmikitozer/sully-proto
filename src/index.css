@@ -818,9 +818,13 @@ h1 { letter-spacing: -.01em } .sign-gate b { font-size: 54px } .sign-info b { fo
 .runin-arrived .sully-dog { animation: settle 380ms var(--ease-spring) both }
 @keyframes settle { from { transform: translateY(6px) scale(.96) } }
 /* Running across the whole screen, again and again (onboarding). */
-.run-across { position: relative; width: 100%; height: 130px; overflow: hidden }
-.run-across .sully-run { position: absolute; bottom: 0; left: 0; animation: runCycle 1333ms steps(32) infinite, across 4.2s linear infinite }
+.run-across { position: relative; width: 100%; height: 150px; overflow: hidden }
+.run-across > * { position: absolute; bottom: 0; left: 0; animation: across 4.2s linear infinite }
 @keyframes across { from { transform: translateX(-120%) } to { transform: translateX(calc(min(480px, 100vw) + 20%)) } }
 @media (prefers-reduced-motion: reduce) { .sully-run, .run-across .sully-run { animation: none } .run-across .sully-run { left: 50%; transform: translateX(-50%) } }
 .onb-art:has(.run-across) { align-self: stretch; width: auto; margin-inline: -20px }
 .welcome .runin { align-self: flex-start; height: 145px; display: flex; align-items: flex-end; padding-bottom: 4px }
+
+.sully-live { display: block; flex: none; cursor: pointer; -webkit-tap-highlight-color: transparent }
+.welcome .runin { height: 175px }
+.sully-says .bubble { color: var(--navy); font-size: 19px; margin: 0 0 18px; text-align: left }
