@@ -188,7 +188,7 @@ export default function App() {
     const load = () => fetch('/api/flights?board=1').then((r) => (r.ok ? r.json() : null))
       .then((j: { live?: boolean; board?: Sched[] } | null) => { if (j?.live && j.board?.length) { setLiveSchedule(j.board); setLiveVer((v) => v + 1) } }).catch(() => {}).finally(() => setLiveTried(true))
     load()
-    const id = setInterval(load, 10 * 60000) // the API itself refreshes at most every 10 minutes
+    const id = setInterval(load, 15 * 60000) // the API itself refreshes at most hourly
     return () => clearInterval(id)
   }, [])
   const baseFlight = useMemo(() => (route.code ? findFlight(route.code) ?? null : null), [route.code, customVer, liveVer])
