@@ -23,7 +23,7 @@ export default function Explore(props: Props) {
   const { dir, lang, cat, setCat, list, setList } = props
   const [q, setQ] = useState('')
   const from = props.pos
-  const times = useMemo(() => walkTimes(from.pt, from.zone), [from.id]) // eslint-disable-line react-hooks/exhaustive-deps
+  const times = useMemo(() => walkTimes(from.pt, from.zone), [from.id, from.pt.x, from.pt.y]) // eslint-disable-line react-hooks/exhaustive-deps
   const shown = useMemo(() => places.filter((p) => (!cat || p.kind === cat) && times.has(p.pid) && matchesPlace(p, q)), [cat, times, q]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Voice search: what is heard shows live in the field, then becomes a place name or a category ("j'ai faim" → food).

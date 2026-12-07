@@ -625,3 +625,17 @@ input, select, a { touch-action: manipulation }
 .mic-msg { position: absolute; left: 0; right: 0; top: calc(100% + 6px); z-index: 6; background: var(--ink); color: var(--bg); font-size: 13px; font-weight: 500; line-height: 1.35; padding: 8px 12px; border-radius: var(--r-md); box-shadow: var(--shadow-2) }
 @keyframes micPulse { 0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--warn) 45%, transparent) } 50% { box-shadow: 0 0 0 8px transparent } }
 @media (prefers-reduced-motion: reduce) { .inputicon .mic.on { animation: none } }
+
+/* Leaving from an address */
+.homeaddr { display: flex; align-items: center; gap: 10px; padding: 12px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--card) }
+.homeaddr b { flex: 1; min-width: 0; font-size: 15px }
+.homeaddr svg { flex: none; color: var(--route) }
+.homeaddr .ghost { flex: none; min-height: 44px }
+.modes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px }
+.modes button { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 12px; min-height: 84px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--card); color: var(--ink); text-align: left }
+.modes button span { font-size: 14px; font-weight: 600 }
+.modes button b { font-family: var(--display); font-size: 20px; line-height: 1 }
+.modes button.on { background: var(--ink); color: var(--bg); border-color: var(--ink) }
+.tl-dot.start.arrive { background: var(--card); outline-color: var(--muted); border-width: 6px }
+.maplink { color: inherit; font-weight: 600; text-decoration: underline; white-space: nowrap }
+.maplink svg { vertical-align: -1px }

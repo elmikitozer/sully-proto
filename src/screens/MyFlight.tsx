@@ -10,8 +10,8 @@ import { milestones, phaseAt, useApiStatus, type MyTrip, type Phase } from '../a
 export function phaseText(phase: Phase, lang: Lang, f: Flight, plan: Plan, boardAt: number) {
   const m = milestones(boardAt, plan)
   switch (phase) {
-    case 'relax': return t(lang, plan.airside ? 'phaseRelaxAir' : 'phaseRelax', { t: hhmm(new Date(m.leaveAt)) })
-    case 'go': return t(lang, plan.airside ? 'phaseGoAir' : 'phaseGo')
+    case 'relax': return t(lang, plan.home ? 'phaseRelaxHome' : plan.airside ? 'phaseRelaxAir' : 'phaseRelax', { t: hhmm(new Date(m.leaveAt)) })
+    case 'go': return t(lang, plan.home ? 'phaseGoHome' : plan.airside ? 'phaseGoAir' : 'phaseGo')
     case 'hurry': return t(lang, 'phaseHurry', { g: f.gate })
     case 'boarding': return t(lang, 'phaseBoarding', { g: f.gate })
     default: return t(lang, 'phaseClosed')
@@ -62,7 +62,7 @@ export default function MyFlight({ dir, lang, flight, plan, boardAt, trip, onGui
   const margin = plan ? Math.round(left / 60000) - plan.totalMin : null
   const askNotif = async () => { try { setPerm(await Notification.requestPermission()) } catch { setPerm('denied') } }
   const steps = ms ? [
-    { at: ms.leaveAt, label: t(lang, plan?.airside ? 'msLeaveAir' : 'msLeave') },
+    { at: ms.leaveAt, label: t(lang, plan?.home ? 'msLeaveHome' : plan?.airside ? 'msLeaveAir' : 'msLeave') },
     { at: ms.gateBy, label: t(lang, 'msGate') },
     { at: ms.boardAt, label: t(lang, 'msBoard') },
   ] : []

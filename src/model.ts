@@ -2,6 +2,7 @@ import { data, dijkstra, nodeOf, pathTo, pathLength, type Poi, type Pt } from '.
 import { onProfileChange, profile, type Lane } from './profile'
 import { load, save } from './storage'
 import { nowMs } from './clock'
+import { arrivalStart, departureMin, savedDeparture, type Departure } from './departure'
 
 export type Lang = 'fr' | 'en'
 export const terminalOf = (x: number, y: number) => (x > -147 ? 'Orly 4' : y > 50 && x < -200 ? 'Orly 1' : x > -397 ? 'Orly 3' : y > -22 ? 'Orly 1' : 'Orly 2')
@@ -121,7 +122,7 @@ export type LegKind = 'toCheckin' | 'toSecurity' | 'toPassport' | 'toStop' | 'to
 export interface Leg { kind: LegKind; path: Pt[]; metres: number; target: Poi; /** For a 'toStop' leg: the stop it leads to. */ stop?: PlanStop }
 /** A stop chosen by the traveller, in the order it is walked. Public-side stops come before security, the others after. */
 export interface PlanStop { place: Place; min: number; zone: Zone }
-export interface Plan { legs: Leg[]; /** Bag drop before security (checked bag). */ checkin?: Poi; checkinMin: number; security: Poi; /** Started after security: no checkpoint on the way. */ airside?: boolean; /** Security lane used for this profile. */ lane?: Lane; gate: Poi; stops: PlanStop[]; passport?: Poi; walkMin: number; waitMin: number; passportMin: number; stopMin: number; totalMin: number; alternatives: { p: Poi; total: number }[] }
+export interface Plan { /** Leaving from an address: transport time to Orly, counted in totalMin. */ home?: { dep: Departure; min: number }; legs: Leg[]; /** Bag drop before security (checked bag). */ checkin?: Poi; checkinMin: number; security: Poi; /** Started after security: no checkpoint on the way. */ airside?: boolean; /** Security lane used for this profile. */ lane?: Lane; gate: Poi; stops: PlanStop[]; passport?: Poi; walkMin: number; waitMin: number; passportMin: number; stopMin: number; totalMin: number; alternatives: { p: Poi; total: number }[] }
 
 /** Passport control for non-Schengen flights: real desk location, simulated wait. */
 export const PASSPORT_MIN = 8
@@ -231,6 +232,13 @@ export function plan(start: Pt, flight: Flight, stopPids: number[] = [], opts: P
   return { legs, checkin, checkinMin, security: best.p, airside, lane: airside ? undefined : q.lane, gate, stops, passport, walkMin, waitMin: w, passportMin, stopMin, totalMin: walkMin + checkinMin + w + passportMin + stopMin, alternatives: airside ? [] : scored.slice(1, 3).map((x) => ({ p: x.p, total: Math.round(x.total) })) }
 }
 
+/** The same trip, starting from an address: the time to get to Orly comes first and counts in the total. */
+export const withHome = (p: Plan | null, dep?: Departure): Plan | null => {
+  if (!p || !dep) return p
+  const min = departureMin(dep)
+  return { ...p, home: { dep, min }, totalMin: p.totalMin + min }
+}
+
 /** One place the traveller could stop at, with what it costs: like a detour offered by a sat-nav. */
 export interface StopOption { place: Place; /** Minutes added to the whole trip (detour + time there). */ addMin: number; /** Minutes of extra walking only. */ detourMin: number; stayMin: number; zone: Zone }
 /**
@@ -333,9 +341,14 @@ export function routeToPlace(from: Pt, place: Place, fromZone: Zone = 'public'):
 // --- "You are here": any place of the airport can be the starting point ----------------------
 // A QR code on a kiosk, a gate or a shop opens Sully with ?from=p<pid>; the traveller can also say
 // "I am in front of…". The three entrances stay as shortcuts.
-export interface Position { id: string; pt: Pt; zone: Zone; start?: Start; place?: Place }
-export function positionOf(id?: string | null): Position | undefined {
+export interface Position { id: string; pt: Pt; zone: Zone; start?: Start; place?: Place; /** Leaving from an address: the airport part starts where the transport drops you. */ home?: Departure }
+export const HOME_START = 'home'
+export function positionOf(id?: string | null, terminal?: string): Position | undefined {
   if (!id) return undefined
+  if (id === HOME_START) {
+    const home = savedDeparture(), at = home && positionOf(arrivalStart(home.mode, terminal))
+    return home && at ? { ...at, id, home } : undefined
+  }
   const st = starts.find((x) => x.id === id)
   if (st) return { id, pt: st.pt, zone: 'public', start: st }
   const m = /^p(\d+)$/.exec(id), place = m ? placeById(Number(m[1])) : undefined

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ListChecks, Luggage, MapPin, Plus, X, ArrowUpDown, BookUser, ChevronLeft, Volume2, VolumeX, CornerUpLeft, CornerUpRight, Footprints, Pause, Play, Plane, ShieldCheck, SkipBack, SkipForward, Sparkles } from 'lucide-react'
+import { Bus, Car, CarTaxiFront, ExternalLink, TrainFront, ListChecks, Luggage, MapPin, Plus, X, ArrowUpDown, BookUser, ChevronLeft, Volume2, VolumeX, CornerUpLeft, CornerUpRight, Footprints, Pause, Play, Plane, ShieldCheck, SkipBack, SkipForward, Sparkles } from 'lucide-react'
 import MapView, { splitByLevel } from './MapView'
-import { BAGDROP_CLOSES_BEFORE_DEP_MIN, BAGDROP_MIN, DEFAULT_START, findFlight, isGate, placeById, places, plan, positionOf, routeToPlace, saveCustomFlight, MAX_STOPS, STOP_KINDS, WALK, type CustomFlight, type Flight, type Lang, type Place as PlaceT, type Plan, type PlanOpts, type PlaceKind, type StopKind } from './model'
+import { BAGDROP_CLOSES_BEFORE_DEP_MIN, BAGDROP_MIN, DEFAULT_START, findFlight, isGate, placeById, places, plan, positionOf, routeToPlace, withHome, saveCustomFlight, MAX_STOPS, STOP_KINDS, WALK, type CustomFlight, type Flight, type Lang, type Place as PlaceT, type Plan, type PlanOpts, type PlaceKind, type StopKind } from './model'
 import { BOARD_BEFORE_MIN } from './flights-data'
 import { details } from './details'
 import { chosenProfile, profile, setProfile, type ProfileId } from './profile'
@@ -17,7 +17,8 @@ import { tabOf, useRoute, type Tab } from './route'
 import { load, save } from './storage'
 import { DemoPill, TabBar, haptic, placeLabel, placeWhere } from './ui'
 import Onboarding from './Onboarding'
-import { newGateFor, useMyTrip, withGate } from './assistant'
+import { milestones, newGateFor, useMyTrip, withGate } from './assistant'
+import { mapsLink, type Mode } from './departure'
 import { nowMs, resetClock, useNow } from './clock'
 import AssistantToasts from './AssistantToasts'
 import TimeIdeas from './TimeIdeas'
@@ -26,7 +27,7 @@ import Explore from './screens/Explore'
 import Place, { placeMarkerKind } from './screens/Place'
 import MyFlight from './screens/MyFlight'
 
-export type StepKind = 'walk' | 'left' | 'right' | 'lift' | 'security' | 'stop' | 'gate'
+export type StepKind = 'transit' | 'walk' | 'left' | 'right' | 'lift' | 'security' | 'stop' | 'gate'
 export interface Step { kind: StepKind; text: string; sub?: string; level: number; path: Pt[]; leg: number }
 type Marker = { p: Pt; kind: 'start' | 'security' | 'stop' | 'gate'; label?: string }
 
@@ -141,6 +142,10 @@ export function walkSteps(path: Pt[], target: string, leg: number, lang: Lang): 
 
 function buildSteps(p: Plan, lang: Lang, f: Flight): Step[] {
   const steps: Step[] = []
+  if (p.home) {
+    const at = p.legs[0]?.path[0]
+    if (at) steps.push({ kind: 'transit', text: t(lang, ('go_' + p.home.dep.mode) as never, { t: f.terminal }), sub: `≈ ${p.home.min} min · ${t(lang, ('sub_' + p.home.dep.mode) as never)}`, level: at.l, path: [at], leg: 0 })
+  }
   p.legs.forEach((leg, li) => {
     const target = leg.kind === 'toCheckin' ? t(lang, 'toCheckinT', { n: p.checkin?.name ?? '' }).trim() : leg.kind === 'toSecurity' ? t(lang, 'toSecurityT') : leg.kind === 'toPassport' ? t(lang, 'toPassportT') : leg.kind === 'toStop' && leg.stop ? (details(leg.stop.place).name ?? t(lang, (leg.stop.place.kind + 'Place') as never)) : t(lang, 'toGateT', { g: f.gate })
     steps.push(...walkSteps(leg.path, target, li, lang))
@@ -167,7 +172,9 @@ export default function App() {
   const [err, setErr] = useState(false)
   // Where the traveller is: an entrance, or any place of the airport (QR code scanned there, or "I am in front of…").
   const [homeStart, setHomeStartState] = useState(() => { const v = load('start', DEFAULT_START); return positionOf(v) ? v : DEFAULT_START })
-  const setHomeStart = (s: string) => { setHomeStartState(s); save('start', s) }
+  // Picking "home" again with another address or transport keeps the same id: the version makes the screens follow.
+  const [depVer, setDepVer] = useState(0)
+  const setHomeStart = (s: string) => { setHomeStartState(s); save('start', s); setDepVer((v) => v + 1) }
   const [trip, setTrip] = useMyTrip()
   // Passenger profile: changes walking speed, margins, the security lane and the ideas. Plans are recomputed when it changes.
   const [profId, setProfId] = useState<ProfileId | null>(chosenProfile)
@@ -232,16 +239,18 @@ export default function App() {
   /** The traveller types the gate shown on the airport screens. */
   const setGate = (g: string) => { if (!trip || !myFlight || !isGate(g) || g === myFlight.gate) return; setTrip({ ...trip, gate: g, prevGate: myFlight.gate }) }
   const ackGate = () => trip && setTrip({ ...trip, prevGate: undefined })
-  const start = positionOf(startId)!
-  const homePos = positionOf(homeStart)!
+  // Leaving from an address: the airport part starts where that transport drops you (it depends on the terminal).
+  const start = positionOf(startId, flight?.terminal ?? place?.terminal) ?? positionOf(DEFAULT_START)!
+  const homePos = positionOf(homeStart, myFlight?.terminal) ?? positionOf(DEFAULT_START)!
+  const depKey = `${depVer}:${start.home?.mode ?? ''}:${homePos.home?.mode ?? ''}`
   const homeStartPt = homePos.pt
   /* eslint-disable react-hooks/exhaustive-deps */
   const planOpts = useMemo<PlanOpts>(() => ({ zone: start.zone, bag, stayOf }), [startId, bag])
-  const thePlan = useMemo(() => (flight ? plan(start.pt, flight, stopPids, planOpts) : null), [flight, startId, stopKey, profId, bag])
-  const basePlan = useMemo(() => (flight ? plan(start.pt, flight, NO_STOPS, planOpts) : null), [flight, startId, profId, bag])
-  const myPlan = useMemo(() => (myFlight ? plan(homeStartPt, myFlight, undefined, { zone: homePos.zone, bag }) : null), [myFlight, homeStart, profId, bag])
+  const thePlan = useMemo(() => (flight ? withHome(plan(start.pt, flight, stopPids, planOpts), start.home) : null), [flight, startId, stopKey, profId, bag, depKey])
+  const basePlan = useMemo(() => (flight ? withHome(plan(start.pt, flight, NO_STOPS, planOpts), start.home) : null), [flight, startId, profId, bag, depKey])
+  const myPlan = useMemo(() => (myFlight ? withHome(plan(homeStartPt, myFlight, undefined, { zone: homePos.zone, bag }), homePos.home) : null), [myFlight, homeStart, profId, bag, depKey])
   const steps = useMemo(() => (thePlan && flight ? buildSteps(thePlan, lang, flight) : []), [thePlan, lang, flight])
-  const placeRoute = useMemo(() => (place ? routeToPlace(start.pt, place, start.zone) : null), [place, startId, profId])
+  const placeRoute = useMemo(() => (place ? routeToPlace(start.pt, place, start.zone) : null), [place, startId, profId, depKey])
   /* eslint-enable react-hooks/exhaustive-deps */
   const placeSteps = useMemo<Step[]>(() => {
     if (!place || !placeRoute) return []
@@ -305,7 +314,7 @@ export default function App() {
           onBack={() => back({ screen: 'place', pid: place.pid, from: startId })} />
       )}
       {screen === 'trip' && flight && thePlan && basePlan && (
-        <Trip dir={dir} lang={lang} flight={flight} plan={thePlan} base={basePlan} boardAt={flightBoardAt} setStops={setStops} planOpts={planOpts} startPt={start.pt} startId={startId} startLabel={positionShort(start, lang)}
+        <Trip dir={dir} lang={lang} flight={flight} plan={thePlan} base={basePlan} boardAt={flightBoardAt} setStops={setStops} planOpts={planOpts} startPt={start.pt} startId={start.start?.id ?? startId} startLabel={positionShort(start, lang)} arrivalLabel={start.home && start.start ? start.start.label[lang] : undefined}
           profile={profId} onProfileEdit={() => setProfOpen(true)} bag={bag} setBag={setBag}
           onStart={() => navigate({ ...route, screen: 'nav', code: flight.code, from: startId })} onBack={() => back({ screen: 'home' })} />
       )}
@@ -339,8 +348,8 @@ function LevelTabs({ levels, level, setLevel, lang }: { levels: number[]; level:
   )
 }
 
-function Trip({ dir, lang, flight, plan: p, base, boardAt, setStops, planOpts, startPt, startId, startLabel, profile: profId, onProfileEdit, bag, setBag, onStart, onBack }: {
-  dir: string; lang: Lang; flight: Flight; plan: Plan; base: Plan; boardAt: number; setStops: (pids: number[]) => void; planOpts: PlanOpts; startPt: Pt; startId: string; startLabel: string; profile: ProfileId | null; onProfileEdit: () => void; bag: boolean; setBag: (b: boolean) => void; onStart: () => void; onBack: () => void
+function Trip({ dir, lang, flight, plan: p, base, boardAt, setStops, planOpts, startPt, startId, startLabel, arrivalLabel, profile: profId, onProfileEdit, bag, setBag, onStart, onBack }: {
+  dir: string; lang: Lang; flight: Flight; plan: Plan; base: Plan; boardAt: number; setStops: (pids: number[]) => void; planOpts: PlanOpts; startPt: Pt; startId: string; startLabel: string; /** Leaving from an address: where the transport drops you. */ arrivalLabel?: string; profile: ProfileId | null; onProfileEdit: () => void; bag: boolean; setBag: (b: boolean) => void; onStart: () => void; onBack: () => void
 }) {
   const levels = [...new Set(p.legs.flatMap((l) => l.path.map((q) => q.l)))].sort((a, b) => a - b)
   const [level, setLevel] = useState(p.gate.l)
@@ -349,6 +358,9 @@ function Trip({ dir, lang, flight, plan: p, base, boardAt, setStops, planOpts, s
   const inMin = Math.max(0, Math.round((boardAt - now) / 60000))
   const margin = inMin - p.totalMin
   const [picker, setPicker] = useState<StopKind | null>(null)
+  // Leaving from an address: when to leave home (same rule as the assistant: at the gate early, plus 10 min of slack).
+  const leaveAt = milestones(boardAt, p).leaveAt, leaveLate = leaveAt < now
+  const ModeIcon = MODE_ICON[p.home?.dep.mode ?? 'metro']
   const chosen = p.stops.map((x) => x.place.pid)
   const full = chosen.length >= MAX_STOPS
   const stopRow = (x: Plan['stops'][number]) => { const d = details(x.place), Icon = d.icon; return <li key={x.place.pid}><span className="tl-dot stop"><Icon size={12} /></span><div><b>{placeLabel(x.place, lang)}</b><div className="muted">{d.subtitle[lang]} · {t(lang, 'stayMin', { n: x.min })}</div></div></li> }
@@ -376,7 +388,11 @@ function Trip({ dir, lang, flight, plan: p, base, boardAt, setStops, planOpts, s
         </div>
         <div key={margin} className={(margin >= 10 ? 'ok' : 'warn') + ' tick marginline'}>{margin >= 0 ? t(lang, 'margin', { n: margin }) : t(lang, 'late', { n: -margin })}</div>
         <ol className="timeline">
-          <li><span className="tl-dot start" /><div><b>{startLabel}</b></div></li>
+          {p.home ? <>
+            <li><span className="tl-dot start" /><div><b>{startLabel}</b><div className={leaveLate ? 'warn' : 'ok'}>{t(lang, leaveLate ? 'leaveNow' : 'leaveBy', { t: hhmm(new Date(leaveAt)) })}</div></div></li>
+            <li><span className="tl-ico"><ModeIcon size={14} /></span><div className="muted">{t(lang, ('m_' + p.home.dep.mode) as never)} · ≈ {p.home.min} min · <a className="maplink" href={mapsLink(p.home.dep, flight.terminal)} target="_blank" rel="noreferrer">{t(lang, 'mapsLink')} <ExternalLink size={12} aria-hidden /></a></div></li>
+            <li><span className="tl-dot start arrive" /><div><b>{arrivalLabel}</b></div></li>
+          </> : <li><span className="tl-dot start" /><div><b>{startLabel}</b></div></li>}
           <li><span className="tl-ico"><Footprints size={14} /></span><div className="muted">{t(lang, 'walk')} · {p.walkMin} min</div></li>
           {p.checkin && <li><span className="tl-dot stop"><Luggage size={12} /></span><div><b>{t(lang, 'bagZone', { n: p.checkin.name ?? '' })}</b><div className={'muted' + (bagLate ? ' warn' : '')}>{t(lang, 'bagBy', { t: hhmm(new Date(bagBy)), n: p.checkinMin })}</div></div></li>}
           {p.stops.filter((x) => x.zone === 'public').map(stopRow)}
@@ -436,7 +452,8 @@ function Trip({ dir, lang, flight, plan: p, base, boardAt, setStops, planOpts, s
 const NO_STOPS: number[] = []
 /** Time spent at a stop: the typical time of that kind of outlet (a coffee is quicker than a sit-down meal). */
 const stayOf = (p: PlaceT) => details(p).stayMin
-const STEP_ICON: Record<StepKind, typeof Footprints> = { walk: Footprints, left: CornerUpLeft, right: CornerUpRight, lift: ArrowUpDown, security: ShieldCheck, stop: Sparkles, gate: Plane }
+export const MODE_ICON: Record<Mode, typeof Footprints> = { metro: TrainFront, bus: Bus, taxi: CarTaxiFront, car: Car }
+const STEP_ICON: Record<StepKind, typeof Footprints> = { transit: TrainFront, walk: Footprints, left: CornerUpLeft, right: CornerUpRight, lift: ArrowUpDown, security: ShieldCheck, stop: Sparkles, gate: Plane }
 
 function Nav({ dir, lang, legs, steps, markers, title, onBack }: { dir: string; lang: Lang; legs: Pt[][]; steps: Step[]; markers: Marker[]; title: string; onBack: () => void }) {
   const [i, setI] = useState(0)
