@@ -1,15 +1,16 @@
 import { useState } from 'react'
-import { Navigation, Plane, Timer, type LucideIcon } from 'lucide-react'
+import { Lockup, SullyDog, SullySays, Wordmark, type Mood } from './Sully'
 import type { Lang } from './model'
 import type { ProfileId } from './profile'
 import { ProfileChoices } from './Profile'
 import { t, type Key } from './i18n'
 import { haptic } from './ui'
 
-const SLIDES: { icon: LucideIcon; title: Key; body: Key; tone: string }[] = [
-  { icon: Plane, title: 'onb1Title', body: 'onb1Body', tone: 'blue' },
-  { icon: Timer, title: 'onb2Title', body: 'onb2Body', tone: 'amber' },
-  { icon: Navigation, title: 'onb3Title', body: 'onb3Body', tone: 'green' },
+// Sully introduces himself (the whole logo), then thinks about your time, then trots to the gate.
+const SLIDES: { mood: Mood | 'logo'; title: Key; body: Key }[] = [
+  { mood: 'logo', title: 'onb1Title', body: 'onb1Body' },
+  { mood: 'think', title: 'onb2Title', body: 'onb2Body' },
+  { mood: 'trot', title: 'onb3Title', body: 'onb3Body' },
 ]
 
 /** Three slides, then the one question that personalises everything: who is travelling? */
@@ -20,7 +21,7 @@ export default function Onboarding({ lang, setLang, profile, onProfile, onDone }
   return (
     <div className="onboarding" role="dialog" aria-modal="true" aria-label="Sully">
       <div className="onb-top">
-        <span className="brand">Sully</span>
+        <span className="brand"><Wordmark height={30} /></span>
         <div className="lang">
           <button className={lang === 'fr' ? 'on' : ''} onClick={() => setLang('fr')}>FR</button>
           <button className={lang === 'en' ? 'on' : ''} onClick={() => setLang('en')}>EN</button>
@@ -28,13 +29,13 @@ export default function Onboarding({ lang, setLang, profile, onProfile, onDone }
       </div>
       {ask ? (
         <div key="ask" className="onb-slide ask">
-          <h1>{t(lang, 'profileQ')}</h1>
+          <SullySays text={t(lang, 'profileQ')} size={120} />
           <p>{t(lang, 'profileWhy')}</p>
           <ProfileChoices lang={lang} value={profile} onPick={onProfile} />
         </div>
       ) : (
         <div key={i} className="onb-slide">
-          <div className={'onb-art ' + s.tone}><s.icon size={64} strokeWidth={1.6} aria-hidden /></div>
+          <div className="onb-art">{s.mood === 'logo' ? <Lockup size={210} /> : <SullyDog mood={s.mood} size={170} />}</div>
           <h1>{t(lang, s.title)}</h1>
           <p>{t(lang, s.body)}</p>
         </div>
