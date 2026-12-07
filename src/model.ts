@@ -1,4 +1,7 @@
 import { data, dijkstra, nodeOf, pathTo, pathLength, type Poi, type Pt } from './router'
+import { onProfileChange, profile, type Lane } from './profile'
+import { load, save } from './storage'
+import { nowMs } from './clock'
 
 export type Lang = 'fr' | 'en'
 export const terminalOf = (x: number, y: number) => (x > -147 ? 'Orly 4' : y > 50 && x < -200 ? 'Orly 1' : x > -397 ? 'Orly 3' : y > -22 ? 'Orly 1' : 'Orly 2')
@@ -30,6 +33,16 @@ export const checkpoints: Checkpoint[] = (() => {
   })
 })()
 export const waitMin = (p: Poi) => [4, 12, 7, 15, 5, 9, 11, 6][(p.id ?? 0) % 8]
+/**
+ * Queue for the current passenger profile: a frequent flyer takes the "Accès N° 1" priority lane and a
+ * reduced-mobility passenger the dedicated lane, where the checkpoint has one (lanes are real, times simulated).
+ */
+export function queueFor(cp: Poi): { min: number; lane?: Lane } {
+  const base = waitMin(cp), lane = profile().lane, c = cp as Partial<Checkpoint>
+  if (lane === 'priority' && c.priority) return { min: Math.max(2, Math.round(base * 0.4)), lane }
+  if (lane === 'assisted' && c.assisted) return { min: Math.max(3, Math.round(base * 0.5)), lane }
+  return { min: base }
+}
 /** Passport control desks (border police), departures side. */
 export const borders: Poi[] = data.pois.filter((p) => p.c === 'security' && p.sub === 'border' && p.l >= 1).map(withTerminal)
 
@@ -37,16 +50,61 @@ export type StopKind = 'restaurant' | 'toilet' | 'info'
 // A stop on the way to the gate is taken after security: only places in the restricted zone.
 export const stopPois = (k: StopKind) => data.pois.filter((p) => p.c === k && p.z === 'r' && (k !== 'restaurant' || p.name))
 
-// --- Flights (demo data) ----------------------------------------------------
-import { flights, type Flight } from './flights-data'
-export { flights, type Flight }
-export const findFlight = (q: string) => {
-  const n = q.toUpperCase().replace(/\s+/g, '')
-  return flights.find((f) => f.code.replace(/\s+/g, '') === n || (n.length >= 3 && f.code.replace(/\s+/g, '').includes(n)))
+// --- Flights: the real Orly programme, plus flights typed by hand ---------------------------------
+import { BOARD_BEFORE_MIN, minutesToDeparture, normCode, parisMinutes, schedule, upcoming, type Flight, type Sched } from './flights-data'
+export { type Flight }
+
+const hashOf = (t: string) => { let h = 7; for (const c of t) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h }
+/**
+ * Gates are published about an hour before departure, so the programme has none. Until live data is
+ * plugged in, each flight gets a plausible gate of its terminal (always the same one for a given flight):
+ * non-Schengen flights at the gates behind passport control (D at Orly 3, F at Orly 4).
+ */
+function simGate(f: Sched): string {
+  const ofT = gates.filter((g) => g.terminal === f.terminal)
+  const want = (g: Poi) => { const k = g.name![0]; return f.terminal === 'Orly 3' ? (k === 'D') === f.nonSchengen : f.terminal === 'Orly 4' ? (k === 'F') === f.nonSchengen : true }
+  const pool = ofT.filter(want)
+  const list = (pool.length ? pool : ofT).map((g) => g.name!).sort()
+  return list[hashOf(f.code) % list.length]
 }
+const fromSched = (f: Sched, now: number): Flight => ({
+  code: f.code, airline: f.airline, city: f.city, iata: f.iata, terminal: f.terminal, gate: simGate(f), gateSim: true,
+  nonSchengen: f.nonSchengen || undefined, dep: f.dep, boardInMin: minutesToDeparture(f, now) - BOARD_BEFORE_MIN,
+})
+
+/** A flight the traveller typed by hand: gate and boarding time read on their boarding pass or the screens. */
+export interface CustomFlight { code: string; gate: string; board: string; nonSchengen?: boolean }
+const customs = (): Record<string, CustomFlight> => load<Record<string, CustomFlight>>('customFlights', {})
+export function saveCustomFlight(c: CustomFlight) { save('customFlights', { ...customs(), [normCode(c.code)]: c }) }
+export const parseHm = (t: string): number | null => {
+  const d = t.replace(/[^0-9]/g, ''); if (d.length < 3 || d.length > 4) return null
+  const h = Number(d.slice(0, -2)), m = Number(d.slice(-2))
+  return h < 24 && m < 60 ? h * 60 + m : null
+}
+const hm = (m: number) => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(Math.round(m) % 60).padStart(2, '0')}`
+function fromCustom(c: CustomFlight, now: number): Flight | undefined {
+  const gate = gates.find((g) => g.name === c.gate), board = parseHm(c.board)
+  if (!gate || board == null) return undefined
+  let inMin = board - parisMinutes(now); if (inMin < -20) inMin += 1440
+  return { code: c.code, airline: '', city: { fr: 'Votre vol', en: 'Your flight' }, iata: '', terminal: gate.terminal!, gate: c.gate, custom: true,
+    nonSchengen: c.nonSchengen || undefined, dep: hm(board + BOARD_BEFORE_MIN), boardInMin: inMin }
+}
+
+/** A flight by its number ("TO 4758", "to4758"): the traveller's own entry first, then the Orly programme. */
+export const findFlight = (q: string, now = nowMs()): Flight | undefined => {
+  const n = normCode(q); if (n.length < 3) return undefined
+  const c = customs()[n]; const mine = c && fromCustom(c, now); if (mine) return mine
+  const hit = schedule.find((f) => normCode(f.code) === n)
+  return hit && fromSched(hit, now)
+}
+/** Departures to suggest on the home screen: about 2, 3 and 4 hours from now, never a flight that has left. */
+export const suggestedFlights = (now = nowMs()): Flight[] => upcoming(now).map((f) => fromSched(f, now))
+export const isGate = (name: string) => gates.some((g) => g.name === name)
 
 // --- Start points (all on the public side) -----------------------------------------------------------
 export interface Start { id: string; label: { fr: string; en: string }; pt: Pt }
+/** Which side of security a place is on, as given by the airport's plan. A checkpoint is the border itself. */
+export type Zone = 'public' | 'airside'
 export const starts: Start[] = [
   { id: 'm14', label: { fr: 'Métro 14 (Orly 3)', en: 'Metro line 14 (Orly 3)' }, pt: { l: 0, x: -320, y: -95 } },
   { id: 'o1', label: { fr: 'Entrée Orly 1', en: 'Orly 1 entrance' }, pt: { l: 0, x: -520, y: 140 } },
@@ -54,16 +112,19 @@ export const starts: Start[] = [
 ]
 
 // --- Itinerary --------------------------------------------------------------
-export const WALK = 1.2 // m/s, relaxed pace with luggage
+/** Walking speed, m/s. Follows the passenger profile (1.2 = relaxed pace with luggage). */
+export let WALK = profile().walk
+onProfileChange(() => { WALK = profile().walk })
+const liftSec = () => profile().lift
 export type LegKind = 'toSecurity' | 'toPassport' | 'toStop' | 'toGate'
 export interface Leg { kind: LegKind; path: Pt[]; metres: number; target: Poi }
-export interface Plan { legs: Leg[]; security: Poi; gate: Poi; stop?: Poi; passport?: Poi; walkMin: number; waitMin: number; passportMin: number; stopMin: number; totalMin: number; alternatives: { p: Poi; total: number }[] }
+export interface Plan { legs: Leg[]; security: Poi; /** Started after security: no checkpoint on the way. */ airside?: boolean; /** Security lane used for this profile. */ lane?: Lane; gate: Poi; stop?: Poi; passport?: Poi; walkMin: number; waitMin: number; passportMin: number; stopMin: number; totalMin: number; alternatives: { p: Poi; total: number }[] }
 
 /** Passport control for non-Schengen flights: real desk location, simulated wait. */
 export const PASSPORT_MIN = 8
 export const STOP_MIN: Record<StopKind, number> = { restaurant: 15, toilet: 5, info: 3 }
 
-export function plan(start: Pt, flight: Flight, stopKind?: StopKind): Plan | null {
+export function plan(start: Pt, flight: Flight, stopKind?: StopKind, startZone: Zone = 'public'): Plan | null {
   const gate = gates.find((g) => g.name === flight.gate) ?? gates.find((g) => g.terminal === flight.terminal)!
   const s = nodeOf(start), gN = nodeOf(gate)
   if (s < 0 || gN < 0) return null
@@ -72,14 +133,19 @@ export function plan(start: Pt, flight: Flight, stopKind?: StopKind): Plan | nul
   const scored = checkpoints.filter((p) => p.terminal === gate.terminal).map((p) => {
     const n = nodeOf(p)
     const m = fs.dist[n] + fg.dist[n]
-    return { p, n, total: m / WALK / 60 + waitMin(p) }
+    return { p, n, total: m / WALK / 60 + queueFor(p).min }
   }).filter((x) => isFinite(x.total)).sort((a, b) => a.total - b.total)
   if (!scored.length) return null // (checkpoints of the gate's own terminal only)
   const best = scored[0]
   const legs: Leg[] = []
-  const p1 = pathTo(fs, best.n)
-  legs.push({ kind: 'toSecurity', path: p1, metres: pathLength(p1), target: best.p })
-  let at = best.n, fat = dijkstra(at)
+  // Already past security (QR scanned at a gate, a shop in the departure lounge…): no checkpoint on the way.
+  const airside = startZone === 'airside'
+  let at = s, fat = fs
+  if (!airside) {
+    const p1 = pathTo(fs, best.n)
+    legs.push({ kind: 'toSecurity', path: p1, metres: pathLength(p1), target: best.p })
+    at = best.n; fat = dijkstra(at)
+  }
   const go = (kind: LegKind, target: Poi) => {
     const n = nodeOf(target), path = pathTo(fat, n)
     legs.push({ kind, path, metres: pathLength(path), target })
@@ -108,11 +174,12 @@ export function plan(start: Pt, flight: Flight, stopKind?: StopKind): Plan | nul
   go('toGate', gate)
   const metres = legs.reduce((a, l) => a + l.metres, 0)
   const lifts = legs.reduce((a, l) => a + l.path.filter((p, i) => i > 0 && p.l !== l.path[i - 1].l).length, 0)
-  const walkMin = Math.ceil((metres / WALK + lifts * 45) / 60)
-  const w = waitMin(best.p)
+  const walkMin = Math.ceil((metres / WALK + lifts * liftSec()) / 60)
+  const q = queueFor(best.p)
+  const w = airside ? 0 : q.min
   const stopMin = stopKind && stop ? STOP_MIN[stopKind] : 0
-  const passportMin = flight.nonSchengen ? PASSPORT_MIN : 0
-  return { legs, security: best.p, gate, stop, passport, walkMin, waitMin: w, passportMin, stopMin, totalMin: walkMin + w + passportMin + stopMin, alternatives: scored.slice(1, 3).map((x) => ({ p: x.p, total: Math.round(x.total) })) }
+  const passportMin = flight.nonSchengen && (passport || !airside) ? PASSPORT_MIN : 0
+  return { legs, security: best.p, airside, lane: airside ? undefined : q.lane, gate, stop, passport, walkMin, waitMin: w, passportMin, stopMin, totalMin: walkMin + w + passportMin + stopMin, alternatives: airside ? [] : scored.slice(1, 3).map((x) => ({ p: x.p, total: Math.round(x.total) })) }
 }
 
 // --- Explore: any place, with walking time ------------------------------------
@@ -147,8 +214,6 @@ const fieldFrom = (pt: Pt) => {
   if (!f) { f = dijkstra(nodeOf(pt)); fieldCache.set(k, f) }
   return f
 }
-/** Which side of security a place is on, as given by the airport's plan. A checkpoint is the border itself. */
-export type Zone = 'public' | 'airside'
 export const zoneOf = (p: Poi): Zone | undefined =>
   p.c === 'gate' ? 'airside' : p.c === 'security' && !p.sub ? undefined : p.z === 'r' ? 'airside' : p.z === 'p' ? 'public' : undefined
 /** Checkpoint used to go between `from` and a place on the other side of security, with its queue. */
@@ -158,8 +223,9 @@ export function gateQueue(from: Pt, to: Pt & { terminal?: string }): { cp: Check
   const own = checkpoints.filter((cp) => cp.terminal === to.terminal)
   for (const cp of own.length ? own : checkpoints) {
     const d = f.dist[nodeOf(cp)]; if (!isFinite(d)) continue
-    const t = (d + Math.hypot(cp.x - to.x, cp.y - to.y) + (cp.l === to.l ? 0 : 60)) / WALK / 60 + waitMin(cp)
-    if (!best || t < best.t) best = { cp, wait: waitMin(cp), t }
+    const w = queueFor(cp).min
+    const t = (d + Math.hypot(cp.x - to.x, cp.y - to.y) + (cp.l === to.l ? 0 : 60)) / WALK / 60 + w
+    if (!best || t < best.t) best = { cp, wait: w, t }
   }
   return best
 }
@@ -179,15 +245,29 @@ export function walkTimes(from: Pt, fromZone: Zone = 'public'): Map<number, numb
   return out
 }
 export interface PlaceRoute { path: Pt[]; metres: number; walkMin: number; queueMin?: number; via?: string }
-/** Route from a public start point to a place. Anything in the restricted zone is reached through a checkpoint. */
-export function routeToPlace(from: Pt, place: Place): PlaceRoute | null {
+/** Route to a place. From the public side, anything in the restricted zone is reached through a checkpoint. */
+export function routeToPlace(from: Pt, place: Place, fromZone: Zone = 'public'): PlaceRoute | null {
   const f = fieldFrom(from)
   const n = nodeOf(place)
   if (!isFinite(f.dist[n])) return null
-  const q = zoneOf(place) === 'airside' ? gateQueue(from, place) : null
+  const q = fromZone === 'public' && zoneOf(place) === 'airside' ? gateQueue(from, place) : null
   const path = q ? [...pathTo(f, nodeOf(q.cp)), ...pathTo(dijkstra(nodeOf(q.cp)), n).slice(1)] : pathTo(f, n)
   if (!path.length) return null
   const metres = pathLength(path)
   const lifts = path.filter((p, i) => i > 0 && p.l !== path[i - 1].l).length
-  return { path, metres, walkMin: Math.max(1, Math.ceil((metres / WALK + lifts * 45) / 60)) + (q?.wait ?? 0), queueMin: q?.wait, via: q?.cp.name }
+  return { path, metres, walkMin: Math.max(1, Math.ceil((metres / WALK + lifts * liftSec()) / 60)) + (q?.wait ?? 0), queueMin: q?.wait, via: q?.cp.name }
 }
+
+// --- "You are here": any place of the airport can be the starting point ----------------------
+// A QR code on a kiosk, a gate or a shop opens Sully with ?from=p<pid>; the traveller can also say
+// "I am in front of…". The three entrances stay as shortcuts.
+export interface Position { id: string; pt: Pt; zone: Zone; start?: Start; place?: Place }
+export function positionOf(id?: string | null): Position | undefined {
+  if (!id) return undefined
+  const st = starts.find((x) => x.id === id)
+  if (st) return { id, pt: st.pt, zone: 'public', start: st }
+  const m = /^p(\d+)$/.exec(id), place = m ? placeById(Number(m[1])) : undefined
+  if (!place || nodeOf(place) < 0) return undefined
+  return { id, pt: { l: place.l, x: place.x, y: place.y }, zone: zoneOf(place) ?? 'public', place }
+}
+export const DEFAULT_START = 'm14'

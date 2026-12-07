@@ -1,7 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ListChecks, ArrowUpDown, BookUser, ChevronLeft, Volume2, VolumeX, CornerUpLeft, CornerUpRight, Footprints, Pause, Play, Plane, ShieldCheck, SkipBack, SkipForward, Sparkles } from 'lucide-react'
+import { ListChecks, MapPin, X, ArrowUpDown, BookUser, ChevronLeft, Volume2, VolumeX, CornerUpLeft, CornerUpRight, Footprints, Pause, Play, Plane, ShieldCheck, SkipBack, SkipForward, Sparkles } from 'lucide-react'
 import MapView, { splitByLevel } from './MapView'
-import { findFlight, placeById, places, plan, routeToPlace, starts, STOP_MIN, WALK, type Flight, type Lang, type Plan, type PlaceKind, type StopKind } from './model'
+import { DEFAULT_START, findFlight, isGate, placeById, places, plan, positionOf, routeToPlace, saveCustomFlight, STOP_MIN, WALK, type CustomFlight, type Flight, type Lang, type Plan, type PlaceKind, type StopKind } from './model'
+import { chosenProfile, profile, setProfile, type ProfileId } from './profile'
+import { positionLabel, positionShort } from './Position'
+import { ProfileSheet, PROFILE_ICON } from './Profile'
 import { t } from './i18n'
 import { easeInOut, reducedMotion } from './motion'
 import type { Pt } from './router'
@@ -58,7 +61,7 @@ export function walkSteps(path: Pt[], target: string, leg: number, lang: Lang): 
   const out: Step[] = []
   const parts = splitByLevel(path)
   parts.forEach((seg, si) => {
-    if (si > 0) out.push({ kind: 'lift', text: t(lang, 'stepLift', { l: seg[0].l }), level: seg[0].l, path: [parts[si - 1][parts[si - 1].length - 1], seg[0]], leg })
+    if (si > 0) out.push({ kind: 'lift', text: t(lang, profile().stepFree ? 'stepLiftOnly' : 'stepLift', { l: seg[0].l }), level: seg[0].l, path: [parts[si - 1][parts[si - 1].length - 1], seg[0]], leg })
     const runs = runsOf(seg).filter((r, _k, all) => r.m >= 3 || all.length === 1)
     runs.forEach((r, k) => {
       const metres = Math.round(r.m / 5) * 5 || 5
@@ -83,10 +86,10 @@ function buildSteps(p: Plan, lang: Lang, f: Flight, stopKind?: StopKind): Step[]
     const target = leg.kind === 'toSecurity' ? t(lang, 'security') : leg.kind === 'toPassport' ? t(lang, 'passport') : leg.kind === 'toStop' ? t(lang, (stopKind + 'Place') as never) : `${t(lang, 'gate')} ${f.gate}`
     steps.push(...walkSteps(leg.path, target, li, lang))
     const end = leg.path[leg.path.length - 1]
-    if (leg.kind === 'toSecurity') steps.push({ kind: 'security', text: t(lang, 'stepSecurity', { n: p.security.name! }), sub: t(lang, 'wait', { n: p.waitMin }), level: end.l, path: [end], leg: li })
-    if (p.passportMin && leg.kind === (p.passport ? 'toPassport' : 'toSecurity')) steps.push({ kind: 'security', text: t(lang, 'stepPassport'), sub: t(lang, 'wait', { n: p.passportMin }), level: end.l, path: [end], leg: li })
+    if (leg.kind === 'toSecurity') steps.push({ kind: 'security', text: t(lang, 'stepSecurity', { n: p.security.name! }), sub: t(lang, 'wait', { n: p.waitMin }) + (p.lane ? ' · ' + t(lang, p.lane === 'priority' ? 'lanePriority' : 'laneAssisted') : '') + (profile().explain ? '. ' + t(lang, 'tipSecurity') : ''), level: end.l, path: [end], leg: li })
+    if (p.passportMin && leg.kind === (p.passport ? 'toPassport' : 'toSecurity')) steps.push({ kind: 'security', text: t(lang, 'stepPassport'), sub: t(lang, 'wait', { n: p.passportMin }) + (profile().explain ? '. ' + t(lang, 'tipPassport') : ''), level: end.l, path: [end], leg: li })
     if (leg.kind === 'toStop' && stopKind) steps.push({ kind: 'stop', text: t(lang, 'stepStop', { k: t(lang, (stopKind + 'Place') as never) }), sub: `${STOP_MIN[stopKind]} min`, level: end.l, path: [end], leg: li })
-    if (leg.kind === 'toGate') steps.push({ kind: 'gate', text: t(lang, 'stepGate', { g: f.gate }), sub: t(lang, 'arrived'), level: end.l, path: [end], leg: li })
+    if (leg.kind === 'toGate') steps.push({ kind: 'gate', text: t(lang, 'stepGate', { g: f.gate }), sub: t(lang, 'arrived') + (profile().explain ? ' ' + t(lang, 'tipGate') : ''), level: end.l, path: [end], leg: li })
   })
   return steps
 }
@@ -113,16 +116,35 @@ export default function App() {
   const { route, dir, navigate, back } = useRoute()
   const [query, setQuery] = useState(() => route.code ?? '')
   const [err, setErr] = useState(false)
-  const [homeStart, setHomeStartState] = useState(() => load('start', 'm14'))
+  // Where the traveller is: an entrance, or any place of the airport (QR code scanned there, or "I am in front of…").
+  const [homeStart, setHomeStartState] = useState(() => { const v = load('start', DEFAULT_START); return positionOf(v) ? v : DEFAULT_START })
   const setHomeStart = (s: string) => { setHomeStartState(s); save('start', s) }
   const [trip, setTrip] = useMyTrip()
+  // Passenger profile: changes walking speed, margins, the security lane and the ideas. Plans are recomputed when it changes.
+  const [profId, setProfId] = useState<ProfileId | null>(chosenProfile)
+  const pickProfile = (id: ProfileId) => { setProfile(id); setProfId(id) }
+  const [profOpen, setProfOpen] = useState(false)
+  const [customVer, setCustomVer] = useState(0)
+  const now = useNow(30000)
+
+  // Arriving through a "You are here" link or QR code (?from=p123): take that position, and skip the
+  // introduction slides so the scan leads straight to something useful.
+  const [here, setHere] = useState<string | null>(null)
+  useEffect(() => {
+    const pos = positionOf(route.from)
+    if (!pos?.place || route.screen !== 'home') return
+    setHomeStart(pos.id); setHere(pos.id)
+    if (!onboarded) finishOnboarding()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   // The URL is the source of truth for which flight / place, start point and stop are shown.
-  const baseFlight = route.code ? findFlight(route.code) ?? null : null
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const baseFlight = useMemo(() => (route.code ? findFlight(route.code) ?? null : null), [route.code, customVer])
   // Memoised so the (expensive) route is only recomputed when the flight or its gate really changes.
   const flight = useMemo(() => (baseFlight ? withGate(baseFlight, trip) : null), [baseFlight, trip])
   const place = route.pid != null ? placeById(route.pid) ?? null : null
-  const startId = starts.some((s) => s.id === route.from) ? route.from! : homeStart
+  const startId = positionOf(route.from) ? route.from! : homeStart
   const stopKind = route.stop
   const broken = ((route.screen === 'trip' || route.screen === 'nav') && !flight) || ((route.screen === 'place' || route.screen === 'placeNav') && !place)
   const screen = broken ? 'home' : route.screen
@@ -137,24 +159,37 @@ export default function App() {
   // Boarding time is fixed the first time the flight is opened, so countdowns survive reloads.
   useEffect(() => {
     if (!baseFlight) return
-    if (trip?.code === baseFlight.code && trip.boardAt > nowMs() - 3600000) return
-    setTrip({ code: baseFlight.code, boardAt: nowMs() + baseFlight.boardInMin * 60000 })
+    if (trip?.code === baseFlight.code && trip.boardAt > nowMs() - 3600000 && !baseFlight.custom) return
+    const boardAt = nowMs() + baseFlight.boardInMin * 60000
+    if (trip?.code === baseFlight.code && Math.abs(trip.boardAt - boardAt) < 90000) return
+    setTrip({ code: baseFlight.code, boardAt })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [baseFlight])
+  // A flight that has left is forgotten: no stale "my flight" card the next day.
+  useEffect(() => {
+    if (trip && now > trip.boardAt + 60 * 60000) setTrip(null)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [now, trip])
 
-  const myBase = trip ? findFlight(trip.code) ?? null : null
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const myBase = useMemo(() => (trip ? findFlight(trip.code) ?? null : null), [trip?.code, customVer])
   const myFlight = useMemo(() => (myBase ? withGate(myBase, trip) : null), [myBase, trip])
   const boardAt = trip && myFlight ? trip.boardAt : null
   const flightBoardAt = flight && trip?.code === flight.code ? trip.boardAt : flight ? nowMs() + flight.boardInMin * 60000 : 0
   const changeGate = () => { if (!trip || !myFlight) return; const g = newGateFor(myFlight, myFlight.gate); setTrip({ ...trip, gate: g, prevGate: myFlight.gate }) }
+  /** The traveller types the gate shown on the airport screens. */
+  const setGate = (g: string) => { if (!trip || !myFlight || !isGate(g) || g === myFlight.gate) return; setTrip({ ...trip, gate: g, prevGate: myFlight.gate }) }
   const ackGate = () => trip && setTrip({ ...trip, prevGate: undefined })
-  const start = starts.find((s) => s.id === startId)!
-  const homeStartPt = starts.find((s) => s.id === homeStart)!.pt
-  const thePlan = useMemo(() => (flight ? plan(start.pt, flight, stopKind) : null), [flight, start, stopKind])
-  const basePlan = useMemo(() => (flight ? plan(start.pt, flight) : null), [flight, start])
-  const myPlan = useMemo(() => (myFlight ? plan(homeStartPt, myFlight) : null), [myFlight, homeStartPt])
+  const start = positionOf(startId)!
+  const homePos = positionOf(homeStart)!
+  const homeStartPt = homePos.pt
+  /* eslint-disable react-hooks/exhaustive-deps */
+  const thePlan = useMemo(() => (flight ? plan(start.pt, flight, stopKind, start.zone) : null), [flight, startId, stopKind, profId])
+  const basePlan = useMemo(() => (flight ? plan(start.pt, flight, undefined, start.zone) : null), [flight, startId, profId])
+  const myPlan = useMemo(() => (myFlight ? plan(homeStartPt, myFlight, undefined, homePos.zone) : null), [myFlight, homeStart, profId])
   const steps = useMemo(() => (thePlan && flight ? buildSteps(thePlan, lang, flight, stopKind) : []), [thePlan, lang, flight, stopKind])
-  const placeRoute = useMemo(() => (place ? routeToPlace(start.pt, place) : null), [place, start])
+  const placeRoute = useMemo(() => (place ? routeToPlace(start.pt, place, start.zone) : null), [place, startId, profId])
+  /* eslint-enable react-hooks/exhaustive-deps */
   const placeSteps = useMemo<Step[]>(() => {
     if (!place || !placeRoute) return []
     const label = placeLabel(place, lang)
@@ -168,6 +203,8 @@ export default function App() {
     setErr(false); setQuery(f.code)
     navigate({ screen: 'trip', code: f.code, from })
   }
+  /** Flight not in the programme: the traveller gives the gate and boarding time from the boarding pass. */
+  const addCustom = (c: CustomFlight) => { saveCustomFlight(c); setCustomVer((v) => v + 1); setErr(false); setQuery(c.code); navigate({ screen: 'trip', code: c.code, from: homeStart }) }
   const setStopKind = (k?: StopKind) => flight && navigate({ screen: 'trip', code: flight.code, from: startId, stop: k }, { replace: true })
   const onTab = (tab: Tab) => {
     if (tab === tabOf(screen) && (screen === 'home' || screen === 'explore' || screen === 'myflight')) return window.scrollTo({ top: 0, behavior: 'smooth' })
@@ -177,7 +214,7 @@ export default function App() {
   const exploreCat = (cat?: PlaceKind) => navigate({ screen: 'explore', cat, list: route.list }, { replace: screen === 'explore' })
   const guiding = screen === 'nav' || screen === 'placeNav'
 
-  if (!onboarded) return <Onboarding lang={lang} setLang={setLang} onDone={finishOnboarding} />
+  if (!onboarded) return <Onboarding lang={lang} setLang={setLang} profile={profId} onProfile={pickProfile} onDone={finishOnboarding} />
 
   return (
     <div className={'app' + (guiding ? ' guiding' : '')}>
@@ -191,17 +228,19 @@ export default function App() {
           </div>
         </header>
       )}
+      <div key={profId ?? 'none'} className="screens">
       {screen === 'home' && (
-        <Home dir={dir} lang={lang} query={query} setQuery={setQuery} err={err} start={homeStart} setStart={setHomeStart} submit={(c) => submit(c)}
-          current={myFlight} boardAt={boardAt} plan={myPlan} trip={trip} onAckGate={ackGate}
-          ideas={myPlan && boardAt ? <TimeIdeas lang={lang} boardAt={boardAt} totalMin={myPlan.totalMin} from={homeStartPt} gate={myPlan.gate} onPlace={openPlace} /> : null} onContinue={() => myFlight && submit(myFlight.code)} onShortcut={(k) => navigate({ screen: 'explore', cat: k })} />
+        <Home dir={dir} lang={lang} query={query} setQuery={(q) => { setQuery(q); setErr(false) }} err={err} pos={homePos} setStart={(id) => { setHomeStart(id); setHere(null) }} submit={(c) => submit(c)} onCustom={addCustom}
+          current={myFlight} boardAt={boardAt} plan={myPlan} trip={trip} onAckGate={ackGate} profile={profId} onProfile={pickProfile} onProfileEdit={() => setProfOpen(true)}
+          here={here && homePos.place ? <div className="banner here" role="status"><MapPin size={20} aria-hidden /><div><b>{t(lang, 'hereTitle')}</b><span>{positionLabel(homePos, lang)}</span></div><button className="here-x" onClick={() => setHere(null)} aria-label={t(lang, 'close')}><X size={16} /></button></div> : null}
+          ideas={myPlan && boardAt ? <TimeIdeas lang={lang} boardAt={boardAt} totalMin={myPlan.totalMin} from={homeStartPt} fromZone={homePos.zone} gate={myPlan.gate} onPlace={openPlace} /> : null} onContinue={() => myFlight && submit(myFlight.code)} onShortcut={(k) => navigate({ screen: 'explore', cat: k })} />
       )}
-      {screen === 'explore' && <Explore dir={dir} lang={lang} cat={route.cat} setCat={exploreCat} list={!!route.list} setList={(l) => navigate({ screen: 'explore', cat: route.cat, list: l }, { replace: true })} start={homeStart} setStart={setHomeStart} onPlace={openPlace} />}
+      {screen === 'explore' && <Explore dir={dir} lang={lang} cat={route.cat} setCat={exploreCat} list={!!route.list} setList={(l) => navigate({ screen: 'explore', cat: route.cat, list: l }, { replace: true })} pos={homePos} setStart={setHomeStart} onPlace={openPlace} />}
       {screen === 'myflight' && <MyFlight dir={dir} lang={lang} flight={myFlight} plan={myPlan} boardAt={boardAt} trip={trip}
-        ideas={myPlan && boardAt ? <TimeIdeas lang={lang} boardAt={boardAt} totalMin={myPlan.totalMin} from={homeStartPt} gate={myPlan.gate} onPlace={openPlace} /> : null} onGuide={() => myFlight && submit(myFlight.code)} onAdd={() => navigate({ screen: 'home' })}
-        onGateChange={changeGate} onAckGate={ackGate} onReset={() => { resetClock(); if (trip && myBase) setTrip({ code: trip.code, boardAt: nowMs() + myBase.boardInMin * 60000 }) }} />}
+        ideas={myPlan && boardAt ? <TimeIdeas lang={lang} boardAt={boardAt} totalMin={myPlan.totalMin} from={homeStartPt} fromZone={homePos.zone} gate={myPlan.gate} onPlace={openPlace} /> : null} onGuide={() => myFlight && submit(myFlight.code)} onAdd={() => navigate({ screen: 'home' })}
+        onGateChange={changeGate} onSetGate={setGate} onAckGate={ackGate} onReset={() => { resetClock(); const f = trip && findFlight(trip.code); if (trip && f) setTrip({ code: trip.code, boardAt: nowMs() + f.boardInMin * 60000 }) }} />}
       {screen === 'place' && place && placeRoute && (
-        <Place dir={dir} lang={lang} place={place} route={placeRoute} startPt={start.pt} startLabel={start.label[lang]}
+        <Place dir={dir} lang={lang} place={place} route={placeRoute} startPt={start.pt} startZone={start.zone} startLabel={positionShort(start, lang)}
           onBack={() => back({ screen: 'explore', cat: place.kind })} onStart={() => navigate({ screen: 'placeNav', pid: place.pid, from: startId })}
           onPlace={(pid) => navigate({ screen: 'place', pid, from: startId }, { replace: true })} />
       )}
@@ -211,13 +250,16 @@ export default function App() {
           onBack={() => back({ screen: 'place', pid: place.pid, from: startId })} />
       )}
       {screen === 'trip' && flight && thePlan && basePlan && (
-        <Trip dir={dir} lang={lang} flight={flight} plan={thePlan} base={basePlan} boardAt={flightBoardAt} stopKind={stopKind} setStopKind={setStopKind} startPt={start.pt} startId={startId} startLabel={start.label[lang]}
+        <Trip dir={dir} lang={lang} flight={flight} plan={thePlan} base={basePlan} boardAt={flightBoardAt} stopKind={stopKind} setStopKind={setStopKind} startPt={start.pt} startId={startId} startLabel={positionShort(start, lang)}
+          profile={profId} onProfileEdit={() => setProfOpen(true)}
           onStart={() => navigate({ ...route, screen: 'nav', code: flight.code, from: startId })} onBack={() => back({ screen: 'home' })} />
       )}
       {screen === 'nav' && flight && thePlan && (
         <Nav dir={dir} lang={lang} legs={thePlan.legs.map((l) => l.path)} steps={steps} markers={markersOf(thePlan, start.pt, flight)} title={`${t(lang, 'gate')} ${flight.gate}`}
           onBack={() => back({ ...route, screen: 'trip', code: flight.code, from: startId })} />
       )}
+      </div>
+      {profOpen && <ProfileSheet lang={lang} value={profId} onPick={pickProfile} onClose={() => setProfOpen(false)} />}
       <AssistantToasts lang={lang} flight={myFlight} plan={myPlan} trip={trip} onOpen={() => navigate({ screen: 'myflight' })} />
       {!guiding && <TabBar tab={tabOf(screen)} lang={lang} onTab={onTab} />}
     </div>
@@ -225,7 +267,8 @@ export default function App() {
 }
 
 function markersOf(p: Plan, startPt: Pt, f: Flight): Marker[] {
-  const m: Marker[] = [{ p: startPt, kind: 'start' }, { p: p.security, kind: 'security' }, { p: p.gate, kind: 'gate', label: f.gate }]
+  const m: Marker[] = [{ p: startPt, kind: 'start' }, { p: p.gate, kind: 'gate', label: f.gate }]
+  if (!p.airside) m.push({ p: p.security, kind: 'security' })
   if (p.passport) m.push({ p: p.passport, kind: 'security' })
   if (p.stop) m.push({ p: p.stop, kind: 'stop' })
   return m
@@ -239,8 +282,8 @@ function LevelTabs({ levels, level, setLevel, lang }: { levels: number[]; level:
   )
 }
 
-function Trip({ dir, lang, flight, plan: p, base, boardAt, stopKind, setStopKind, startPt, startId, startLabel, onStart, onBack }: {
-  dir: string; lang: Lang; flight: Flight; plan: Plan; base: Plan; boardAt: number; stopKind?: StopKind; setStopKind: (k?: StopKind) => void; startPt: Pt; startId: string; startLabel: string; onStart: () => void; onBack: () => void
+function Trip({ dir, lang, flight, plan: p, base, boardAt, stopKind, setStopKind, startPt, startId, startLabel, profile: profId, onProfileEdit, onStart, onBack }: {
+  dir: string; lang: Lang; flight: Flight; plan: Plan; base: Plan; boardAt: number; stopKind?: StopKind; setStopKind: (k?: StopKind) => void; startPt: Pt; startId: string; startLabel: string; profile: ProfileId | null; onProfileEdit: () => void; onStart: () => void; onBack: () => void
 }) {
   const levels = [...new Set(p.legs.flatMap((l) => l.path.map((q) => q.l)))].sort((a, b) => a - b)
   const [level, setLevel] = useState(p.gate.l)
@@ -249,6 +292,7 @@ function Trip({ dir, lang, flight, plan: p, base, boardAt, stopKind, setStopKind
   const inMin = Math.max(0, Math.round((boardAt - now) / 60000))
   const margin = inMin - p.totalMin
   const StopIcon = stopKind ? KIND_ICON[stopKind] : Sparkles
+  const prof = profile(), ProfIcon = PROFILE_ICON[prof.id]
   return (
     <main className="detail screen" data-dir={dir}>
       <div className="detail-map">
@@ -260,7 +304,7 @@ function Trip({ dir, lang, flight, plan: p, base, boardAt, stopKind, setStopKind
         <div className="grab" aria-hidden />
         <div className="trip-head">
           <div>
-            <div className="muted">{flight.code} · {flight.city[lang]}</div>
+            <div className="muted">{flight.code} · {flight.custom ? t(lang, 'yourFlight') : flight.city[lang]}{flight.dep && !flight.custom ? ` · ${t(lang, 'departs', { t: flight.dep })}` : ''}</div>
             <h2 className="sheet-title">{flight.terminal} · {t(lang, 'gate')} {flight.gate}</h2>
             <div className="muted">{t(lang, 'boarding')} {hhmm(board)} ({t(lang, 'inMin', { n: inMin })})</div>
           </div>
@@ -270,12 +314,22 @@ function Trip({ dir, lang, flight, plan: p, base, boardAt, stopKind, setStopKind
         <ol className="timeline">
           <li><span className="tl-dot start" /><div><b>{startLabel}</b></div></li>
           <li><span className="tl-ico"><Footprints size={14} /></span><div className="muted">{t(lang, 'walk')} · {p.walkMin} min</div></li>
-          <li><span className="tl-dot security"><ShieldCheck size={12} /></span><div><b>{t(lang, 'security')} {p.security.name}</b><div className="muted">{t(lang, 'wait', { n: p.waitMin })}</div></div></li>
+          {!p.airside && <li><span className="tl-dot security"><ShieldCheck size={12} /></span><div><b>{t(lang, 'security')} {p.security.name}</b><div className="muted">{t(lang, 'wait', { n: p.waitMin })}{p.lane ? ` · ${t(lang, p.lane === 'priority' ? 'lanePriority' : 'laneAssisted')}` : ''}</div></div></li>}
           {p.passportMin > 0 && <li><span className="tl-dot security"><BookUser size={12} /></span><div><b>{t(lang, 'passport')}</b><div className="muted">{t(lang, 'passportWhy', { n: p.passportMin })}</div></div></li>}
           {p.stop && stopKind && <li><span className="tl-dot stop"><StopIcon size={12} /></span><div><b>{p.stop.name ?? t(lang, STOP_NAME[stopKind])}</b><div className="muted">{p.stopMin} min</div></div></li>}
           <li><span className="tl-dot gate"><Plane size={12} /></span><div><b>{t(lang, 'gate')} {flight.gate}</b></div></li>
         </ol>
-        <p className="hint">{t(lang, 'chosenBecause')}{p.alternatives[0] ? ` ${t(lang, 'other')} : ${p.alternatives[0].p.name} (${p.alternatives[0].total} min).` : ''}</p>
+        {p.airside
+          ? <p className="hint">{t(lang, 'airsideStart')}</p>
+          : <p className="hint">{t(lang, 'chosenBecause')}{p.alternatives[0] ? ` ${t(lang, 'other')} : ${p.alternatives[0].p.name} (${p.alternatives[0].total} min).` : ''}</p>}
+        {flight.gateSim && <p className="hint">{t(lang, 'gateSimNote')}</p>}
+        <button className="profline" onClick={onProfileEdit}>
+          <ProfIcon size={18} aria-hidden />
+          <span><b>{profId ? t(lang, 'profileFor', { p: prof.label[lang] }) : t(lang, 'profileAsk')}</b><small>{prof.effect[lang]}</small></span>
+          <em>{t(lang, 'change')}</em>
+        </button>
+        {prof.explain && <div className="tips"><b>{t(lang, 'tipsTitle')}</b><ul><li>{t(lang, 'tipSecurity')}</li>{p.passportMin > 0 && <li>{t(lang, 'tipPassport')}</li>}<li>{t(lang, 'tipGate')}</li></ul></div>}
+        {prof.id === 'prm' && <div className="tips"><b>{t(lang, 'tipPrmTitle')}</b><ul><li>{t(lang, 'tipPrm')}</li></ul></div>}
         <a className="guide-link" href={`/parcours/${encodeURIComponent(flight.code.replace(/\s+/g, ''))}?from=${startId}`}><ListChecks size={18} aria-hidden /> <span><b>{t(lang, 'guideLink')}</b><small>{t(lang, 'guideLinkSub')}</small></span></a>
         <h3 className="sub-h">{t(lang, 'addStop')}</h3>
         <div className="chips">

@@ -1,7 +1,7 @@
 // Details for each place. Names, categories and zones are the airport's own (parisaeroport.fr plan);
 // offers, queue times and cleaning times are fictional demo data.
 import { Accessibility, Armchair, Baby, BaggageClaim, Banknote, BatteryCharging, BookUser, Briefcase, Bus, CarTaxiFront, Cigarette, Clapperboard, Coffee, Croissant, Cross, Dog, Droplets, Gamepad2, Gem, Gift, Info, Landmark, Languages, Luggage, Newspaper, PackageSearch, ParkingMeter, Plane, PlugZap, Receipt, Sandwich, ScanFace, ShieldCheck, Shirt, ShoppingBasket, Sofa, Soup, Sparkles, Stethoscope, TicketsPlane, Toilet, ToyBrick, TrainFront, Utensils, Watch, Leaf, ShoppingBag, type LucideIcon } from 'lucide-react'
-import { flights, waitMin, checkpoints, PASSPORT_MIN, type Lang, type Place } from './model'
+import { waitMin, checkpoints, PASSPORT_MIN, type Lang, type Place } from './model'
 
 type L = { fr: string; en: string }
 const hash = (n: number) => { let x = (n + 1) * 2654435761; x = (x ^ (x >>> 13)) >>> 0; return x }
@@ -131,12 +131,9 @@ export function details(p: Place): Details {
         live: { fr: `Attente estimée ${w} min`, en: `Estimated wait ${w} min` } }
       break
     }
-    case 'gate': {
-      const f = flights.find((x) => x.gate === p.name)
-      d = { subtitle: { fr: 'Porte d’embarquement', en: 'Boarding gate' }, icon: Plane, tone: 'green', stayMin: 0, tags: [],
-        live: f ? { fr: `${f.code} vers ${f.city.fr}`, en: `${f.code} to ${f.city.en}` } : { fr: 'Pas de vol de démo à cette porte', en: 'No demo flight at this gate' } }
+    case 'gate':
+      d = { subtitle: { fr: 'Porte d’embarquement', en: 'Boarding gate' }, icon: Plane, tone: 'green', stayMin: 0, tags: [] }
       break
-    }
     case 'checkin':
       d = { title: p.name === 'kiosk' ? { fr: 'Bornes d’enregistrement', en: 'Check-in kiosks' } : { fr: `Enregistrement ${p.name ?? ''}`.trim(), en: `Check-in ${p.name ?? ''}`.trim() },
         subtitle: { fr: 'Enregistrement et dépôt des bagages', en: 'Check-in and bag drop' }, icon: TicketsPlane, tone: 'blue', stayMin: 10, tags: [] }

@@ -33,7 +33,7 @@ export function parse(loc: { pathname: string; search: string }): Route {
   const pl = path.match(/^\/place\/(\d+)(\/go)?$/)
   if (pl) return { screen: pl[2] ? 'placeNav' : 'place', pid: Number(pl[1]), from }
   const m = path.match(/^\/flight\/([^/]+)(\/go)?$/i)
-  if (!m) return { screen: 'home' }
+  if (!m) return { screen: 'home', from } // ?from= on the home page: a "You are here" link or QR code
   const stop = q.get('stop') as StopKind | null
   return {
     screen: m[2] ? 'nav' : 'trip',

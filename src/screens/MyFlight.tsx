@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Bell, BellRing, Clock, FastForward, Navigation, PlaneTakeoff, RotateCcw, Shuffle, TicketsPlane, TriangleAlert } from 'lucide-react'
-import type { Flight, Lang, Plan } from '../model'
+import { isGate, type Flight, type Lang, type Plan } from '../model'
 import { t } from '../i18n'
 import { haptic } from '../ui'
 import { hhmm } from './Home'
@@ -10,8 +10,8 @@ import { milestones, phaseAt, useApiStatus, type MyTrip, type Phase } from '../a
 export function phaseText(phase: Phase, lang: Lang, f: Flight, plan: Plan, boardAt: number) {
   const m = milestones(boardAt, plan)
   switch (phase) {
-    case 'relax': return t(lang, 'phaseRelax', { t: hhmm(new Date(m.leaveAt)) })
-    case 'go': return t(lang, 'phaseGo')
+    case 'relax': return t(lang, plan.airside ? 'phaseRelaxAir' : 'phaseRelax', { t: hhmm(new Date(m.leaveAt)) })
+    case 'go': return t(lang, plan.airside ? 'phaseGoAir' : 'phaseGo')
     case 'hurry': return t(lang, 'phaseHurry', { g: f.gate })
     case 'boarding': return t(lang, 'phaseBoarding', { g: f.gate })
     default: return t(lang, 'phaseClosed')
@@ -37,10 +37,12 @@ export function GateBanner({ lang, trip, plan, onSee, onAck }: { lang: Lang; tri
 
 interface Props {
   dir: string; lang: Lang; flight: Flight | null; plan: Plan | null; boardAt: number | null; trip: MyTrip | null
-  onGuide: () => void; onAdd: () => void; onGateChange: () => void; onAckGate: () => void; onReset: () => void; ideas: React.ReactNode
+  onGuide: () => void; onAdd: () => void; onGateChange: () => void; onSetGate: (g: string) => void; onAckGate: () => void; onReset: () => void; ideas: React.ReactNode
 }
 
-export default function MyFlight({ dir, lang, flight, plan, boardAt, trip, onGuide, onAdd, onGateChange, onAckGate, onReset, ideas }: Props) {
+export default function MyFlight({ dir, lang, flight, plan, boardAt, trip, onGuide, onAdd, onGateChange, onSetGate, onAckGate, onReset, ideas }: Props) {
+  const [gateIn, setGateIn] = useState('')
+  const gateTyped = gateIn.toUpperCase().replace(/\s+/g, '')
   const now = useNow(1000)
   const apiAt = useApiStatus()
   const [perm, setPerm] = useState(() => (typeof Notification !== 'undefined' ? Notification.permission : 'denied'))
@@ -59,7 +61,7 @@ export default function MyFlight({ dir, lang, flight, plan, boardAt, trip, onGui
   const margin = plan ? Math.round(left / 60000) - plan.totalMin : null
   const askNotif = async () => { try { setPerm(await Notification.requestPermission()) } catch { setPerm('denied') } }
   const steps = ms ? [
-    { at: ms.leaveAt, label: t(lang, 'msLeave') },
+    { at: ms.leaveAt, label: t(lang, plan?.airside ? 'msLeaveAir' : 'msLeave') },
     { at: ms.gateBy, label: t(lang, 'msGate') },
     { at: ms.boardAt, label: t(lang, 'msBoard') },
   ] : []
@@ -69,12 +71,12 @@ export default function MyFlight({ dir, lang, flight, plan, boardAt, trip, onGui
       <GateBanner lang={lang} trip={trip} plan={plan} onSee={onGuide} onAck={onAckGate} />
       <article className="pass">
         <header className="pass-top">
-          <span>{flight.airline}</span><b>{flight.code}</b>
+          <span>{flight.airline || t(lang, 'yourFlight')}</span><b>{flight.code}</b>
         </header>
         <div className="pass-route">
           <div><b>ORY</b><span>Paris-Orly</span></div>
           <PlaneTakeoff size={26} aria-hidden />
-          <div className="r"><b>{flight.iata}</b><span>{flight.city[lang]}</span></div>
+          <div className="r"><b>{flight.iata || '···'}</b><span>{flight.custom ? '' : flight.city[lang]}</span></div>
         </div>
         <div className="pass-grid">
           <div><span>{t(lang, 'terminal')}</span><b>{flight.terminal.replace('Orly ', '')}</b></div>
@@ -98,7 +100,7 @@ export default function MyFlight({ dir, lang, flight, plan, boardAt, trip, onGui
             })}
           </ol>
           <ul className="summary">
-            <li><span>{t(lang, 'bestSecurity')}</span><b>{plan.security.name} · {plan.waitMin} min</b></li>
+            {!plan.airside && <li><span>{t(lang, 'bestSecurity')}</span><b>{plan.security.name} · {plan.waitMin} min{plan.lane ? ` · ${t(lang, plan.lane === 'priority' ? 'lanePriority' : 'laneAssisted')}` : ''}</b></li>}
             <li><span>{t(lang, 'timeToGate')}</span><b>{plan.totalMin} min</b></li>
           </ul>
           {margin != null && <p className={(margin >= 10 ? 'ok' : 'warn') + ' marginline'}>{margin >= 0 ? t(lang, 'margin', { n: margin }) : t(lang, 'late', { n: -margin })}</p>}
@@ -107,6 +109,14 @@ export default function MyFlight({ dir, lang, flight, plan, boardAt, trip, onGui
             : <span className="muted small"><BellRing size={14} aria-hidden /> {t(lang, 'notifDone')}</span>}
         </section>
       )}
+      <section className="card gateedit">
+        <p className="hint">{t(lang, flight.gateSim && !trip?.gate ? 'gateSimNote' : 'gateCheck')}</p>
+        <form className="gateedit-row" onSubmit={(e) => { e.preventDefault(); if (isGate(gateTyped)) { onSetGate(gateTyped); setGateIn('') } }}>
+          <input value={gateIn} onChange={(e) => setGateIn(e.target.value)} placeholder={t(lang, 'gateTypePh')} aria-label={t(lang, 'gateTypePh')} autoCapitalize="characters" autoComplete="off" spellCheck={false} />
+          <button type="submit" disabled={!isGate(gateTyped) || gateTyped === flight.gate}>{t(lang, 'gateUpdate')}</button>
+        </form>
+        {gateIn && !isGate(gateTyped) && <p className="hint warn">{t(lang, 'manualGateBad')}</p>}
+      </section>
       <button className="primary" onClick={() => { haptic(); onGuide() }}><Navigation size={18} aria-hidden /> {t(lang, 'seeRoute')}</button>
       {ideas}
 
