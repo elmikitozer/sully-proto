@@ -17,6 +17,8 @@ export interface Flight {
   gateSim?: boolean
   /** Entered by hand (flight not in the programme). */
   custom?: boolean
+  /** From live data: new departure time (HH:MM) when it moved, cancelled flight. */
+  revised?: string; cancelled?: boolean; live?: boolean
 }
 
 export const SCHEDULE_DATE = { fr: 'lundi 7 décembre 2026', en: 'Monday 7 December 2026' }
@@ -80,9 +82,14 @@ const ROWS = `
 20:15 XK755 FSC|20:25 AT751 CMN|20:25 TO7010 BIQ|20:30 TO7050 PGF|20:35 AT781 RBA|20:35 TO7070 MPL|20:35 TP439 LIS|20:40 V72183 LDE
 20:40 LO2152 KRK|21:05 XK787 BIA|21:05 AF4116 AJA|21:05 VY6063 FLR|21:20 TO7152 NCE|21:30 TO7122 TLS`
 
-export interface Sched { code: string; airline: string; city: { fr: string; en: string }; iata: string; terminal: string; dep: string; depMin: number; nonSchengen: boolean }
+export interface Sched {
+  code: string; airline: string; city: { fr: string; en: string }; iata: string; terminal: string; dep: string; depMin: number; nonSchengen: boolean
+  /** Live data only: gate when the airport has published it, expected departure time (HH:MM) when it moved, cancelled flight. */
+  gate?: string; revised?: string; cancelled?: boolean; live?: boolean
+}
 
-export const schedule: Sched[] = ROWS.trim().split(/[|\n]/).flatMap((row) => {
+/** The day's programme (snapshot), used whenever live data is not available. */
+export const programme: Sched[] = ROWS.trim().split(/[|\n]/).flatMap((row) => {
   const [dep, raw, iata] = row.trim().split(' ')
   const al = AIRLINES[raw.slice(0, 2)], city = CITIES[iata]
   if (!al || !city) return []
@@ -104,6 +111,35 @@ export function minutesToDeparture(s: { depMin: number }, now: number): number {
   return d
 }
 
+/** Departures in use: live data when the flights API has it, else the programme. Reassigned by setLiveSchedule. */
+export let schedule: Sched[] = programme
+export const isLive = () => schedule !== programme
+export function setLiveSchedule(list: Sched[] | null) { schedule = list && list.length ? list : programme }
+
+// --- Live departures (AeroDataBox airport board), shared by the flights API ---------------------------
+const SCHENGEN = new Set('AT BE CH CZ DE DK EE ES FI FR GR HR HU IS IT LI LT LU LV MT NL NO PL PT SE SI SK BG RO'.split(' '))
+interface AdbMove { airport?: { iata?: string; name?: string; municipalityName?: string; countryCode?: string }; scheduledTime?: { local?: string }; revisedTime?: { local?: string }; terminal?: string; gate?: string }
+export interface AdbFlight { number?: string; status?: string; codeshareStatus?: string; isCargo?: boolean; airline?: { name?: string; iata?: string }; movement?: AdbMove; departure?: AdbMove; arrival?: AdbMove }
+const hhmmOf = (s?: string) => { const m = s && /[T ](\d{2}):(\d{2})/.exec(s); return m ? `${m[1]}:${m[2]}` : undefined }
+/** One board line → a departure. Destination comes from `movement` (board without legs) or `arrival` (with legs). */
+export function fromAdb(d: AdbFlight): Sched | null {
+  const dep = d.departure ?? d.movement, dest = d.arrival?.airport ?? d.movement?.airport
+  const at = hhmmOf(dep?.scheduledTime?.local), raw = (d.number ?? '').toUpperCase().replace(/\s+/g, '')
+  if (!at || raw.length < 3 || d.isCargo || d.codeshareStatus === 'IsCodeshared' || /departed|arrived|diverted/i.test(d.status ?? '')) return null
+  const pre = raw.slice(0, 2), iata = dest?.iata ?? '', city = CITIES[iata], al = AIRLINES[pre]
+  const name = dest?.municipalityName ?? dest?.name ?? iata
+  const term = (dep?.terminal ?? '').replace(/\D/g, '')
+  const rev = hhmmOf(dep?.revisedTime?.local), [h, m] = (rev ?? at).split(':').map(Number) // a delayed flight boards later
+  return {
+    code: `${pre} ${raw.slice(2)}`, airline: d.airline?.name ?? al?.name ?? pre, iata,
+    city: { fr: city?.[0] ?? name, en: city?.[1] ?? name },
+    terminal: term ? `Orly ${term}` : al?.terminal ?? 'Orly 3', dep: at, depMin: h * 60 + m,
+    nonSchengen: city ? !!city[2] : dest?.countryCode ? !SCHENGEN.has(dest.countryCode.toUpperCase()) : false,
+    gate: dep?.gate?.toUpperCase().replace(/\s+/g, '') || undefined, revised: rev && rev !== at ? rev : undefined,
+    cancelled: /cancel/i.test(d.status ?? '') || undefined, live: true,
+  }
+}
+
 export const normCode = (q: string) => q.toUpperCase().replace(/[^A-Z0-9]/g, '')
 
 /**
@@ -111,7 +147,7 @@ export const normCode = (q: string) => q.toUpperCase().replace(/[^A-Z0-9]/g, '')
  * Nothing that has already left. When a slot is empty (late evening), the next departures fill in.
  */
 export function upcoming(now: number, perSlot = 2): (Sched & { inMin: number })[] {
-  const all = schedule.map((s) => ({ ...s, inMin: Math.round(minutesToDeparture(s, now)) })).sort((a, b) => a.inMin - b.inMin)
+  const all = schedule.filter((s) => !s.cancelled).map((s) => ({ ...s, inMin: Math.round(minutesToDeparture(s, now)) })).sort((a, b) => a.inMin - b.inMin)
   const out: (Sched & { inMin: number })[] = []
   for (const h of [2, 3, 4]) {
     const slot = all.filter((f) => f.inMin >= h * 60 - 30 && f.inMin < h * 60 + 30 && !out.includes(f)).sort((a, b) => Math.abs(a.inMin - h * 60) - Math.abs(b.inMin - h * 60))

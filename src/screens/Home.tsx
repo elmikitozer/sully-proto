@@ -93,13 +93,13 @@ export default function Home({ dir, lang, query, setQuery, err, pos, setStart, s
       <ul className="flights real">
         {next.map((f) => (
           <li key={f.code}><button onClick={() => submit(f.code)}>
-            <b className="f-time">{f.dep}</b>
+            <b className="f-time">{f.revised ? <><s>{f.dep}</s> <span className="warn">{f.revised}</span></> : f.dep}</b>
             <span className="f-main"><b>{f.city[lang]}</b><small><span translate="no">{f.code}</span> · {f.airline}</small></span>
             <em>{f.terminal}<small>{inText(lang, Math.round(f.boardInMin) + BOARD_BEFORE_MIN)}</small></em>
           </button></li>
         ))}
       </ul>
-      <p className="note">{t(lang, 'flightsNote', { d: SCHEDULE_DATE[lang] })}</p>
+      <p className="note">{next.some((f) => f.live) ? t(lang, 'flightsLive') : t(lang, 'flightsNote', { d: SCHEDULE_DATE[lang] })}</p>
       <p className="note">{t(lang, 'demoNote')}</p>
     </main>
   )

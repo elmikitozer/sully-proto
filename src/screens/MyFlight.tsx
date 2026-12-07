@@ -152,7 +152,7 @@ export default function MyFlight({ dir, lang, flight, plan, boardAt, trip, progr
           <button onClick={onReset}><RotateCcw size={16} aria-hidden /> {t(lang, 'resetDemo')}</button>
           <button onClick={() => { haptic(); onDelete() }}><Trash2 size={16} aria-hidden /> {t(lang, 'deleteFlight')}</button>
         </div>
-        {apiAt && <p className="hint"><Clock size={12} aria-hidden /> {t(lang, 'live', { t: hhmm(new Date(apiAt)) })}</p>}
+        {apiAt && <p className="hint"><Clock size={12} aria-hidden /> {t(lang, apiAt.live ? 'liveOn' : 'live', { t: hhmm(new Date(apiAt.at)) })}</p>}
       </section>
       <button className="ghost" onClick={onAdd}>{t(lang, 'changeFlight')}</button>
     </main>

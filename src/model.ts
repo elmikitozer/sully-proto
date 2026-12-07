@@ -54,7 +54,7 @@ export const STOP_KINDS: StopKind[] = ['restaurant', 'toilet', 'info', 'shop']
 export const MAX_STOPS = 4
 
 // --- Flights: the real Orly programme, plus flights typed by hand ---------------------------------
-import { BOARD_BEFORE_MIN, minutesToDeparture, normCode, parisMinutes, schedule, upcoming, type Flight, type Sched } from './flights-data'
+import { BOARD_BEFORE_MIN, minutesToDeparture, normCode, parisMinutes, programme, schedule, upcoming, type Flight, type Sched } from './flights-data'
 export { type Flight }
 
 const hashOf = (t: string) => { let h = 7; for (const c of t) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h }
@@ -71,7 +71,10 @@ function simGate(f: Sched): string {
   return list[hashOf(f.code) % list.length]
 }
 const fromSched = (f: Sched, now: number): Flight => ({
-  code: f.code, airline: f.airline, city: f.city, iata: f.iata, terminal: f.terminal, gate: simGate(f), gateSim: true,
+  code: f.code, airline: f.airline, city: f.city, iata: f.iata, terminal: f.terminal,
+  // Live data gives the real gate once the airport publishes it (about an hour before departure).
+  ...(f.gate && gates.some((g) => g.name === f.gate) ? { gate: f.gate } : { gate: simGate(f), gateSim: true }),
+  revised: f.revised, cancelled: f.cancelled, live: f.live,
   nonSchengen: f.nonSchengen || undefined, dep: f.dep, boardInMin: minutesToDeparture(f, now) - BOARD_BEFORE_MIN,
 })
 
@@ -97,7 +100,8 @@ function fromCustom(c: CustomFlight, now: number): Flight | undefined {
 export const findFlight = (q: string, now = nowMs()): Flight | undefined => {
   const n = normCode(q); if (n.length < 3) return undefined
   const c = customs()[n]; const mine = c && fromCustom(c, now); if (mine) return mine
-  const hit = schedule.find((f) => normCode(f.code) === n)
+  // Live board first; a flight it does not list (outside its 12-hour window) is looked up in the programme.
+  const hit = schedule.find((f) => normCode(f.code) === n) ?? programme.find((f) => normCode(f.code) === n)
   return hit && fromSched(hit, now)
 }
 /** Departures to suggest on the home screen: about 2, 3 and 4 hours from now, never a flight that has left. */
