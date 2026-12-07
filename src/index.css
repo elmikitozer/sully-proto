@@ -770,7 +770,10 @@ main.nav .stepcard { padding-bottom: 14px }
 .welcome .sully-says { width: 100% }
 .hero { position: relative; background: radial-gradient(140% 120% at 100% 0%, #1d2366 0%, var(--asphalt) 65%); border-radius: var(--r-xl); padding-right: 16px }
 .hero-dog { position: absolute; right: 12px; bottom: 6px }
-.hero .hero-phase { padding-right: 52px; min-height: 44px }
+.hero .hero-phase { padding-right: 64px; min-height: 60px }
+.assistant-head { position: relative }
+.assistant-dog { position: absolute; right: -4px; top: -14px }
+.card.assistant .assistant-now { padding-right: 58px }
 .arrive-dog { display: flex; justify-content: center; margin: -6px 0 2px }
 .toast-ico { background: var(--cream); width: 40px; height: 40px; border-radius: 50%; overflow: hidden; place-items: end center }
 .toast-ico .sully-head { width: 36px; height: auto; margin-bottom: -2px }

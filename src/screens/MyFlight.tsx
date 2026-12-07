@@ -113,7 +113,7 @@ export default function MyFlight({ dir, lang, flight, plan, boardAt, trip, progr
 
       {plan && phase && ms && (
         <section className={'card assistant ' + phase}>
-          <div className="assistant-head"><span className="pulse" aria-hidden /><b>{t(lang, 'assistant')}</b></div>
+          <div className="assistant-head"><span className="pulse" aria-hidden /><b>{t(lang, 'assistant')}</b><SullyLive sequence={['wink', 'idle']} size={58} tap={['jump', 'wink']} className="assistant-dog" /></div>
           <p className="assistant-now">{pr ? progressText(pr, lang, flight, now) : phaseText(phase, lang, flight, plan, boardAt)}</p>
           {pr && !pr.done && <p className="assistant-step">{t(lang, 'progNow', { s: pr.text })}</p>}
           <ol className="milestones">

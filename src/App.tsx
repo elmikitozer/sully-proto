@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { SullyDog, SullyHead, SullyRun, Wordmark } from './Sully'
+import { SullyHead, Wordmark } from './Sully'
 import { SullyLive } from './SullyLive'
 import { Bus, Car, CarTaxiFront, ExternalLink, Navigation, TrainFront, ListChecks, Luggage, MapPin, Plus, X, ArrowUpDown, BookUser, ChevronLeft, Volume2, VolumeX, CornerUpLeft, CornerUpRight, Footprints, Pause, Play, Plane, ShieldCheck, SkipBack, SkipForward, Sparkles } from 'lucide-react'
 import MapView, { splitByLevel } from './MapView'
@@ -563,7 +563,6 @@ function Nav({ dir, lang, legs, steps, markers, title, progressKey, onArrived, o
       <section className={'stepcard ' + step.kind + (done ? ' done' : '')} aria-live="polite">
         <div className="progress" aria-hidden><span style={{ width: `${((i + frac) / steps.length) * 100}%` }} /></div>
         {done && <div className="arrive-dog"><SullyLive sequence={['jump', 'idle']} size={100} /></div>}
-        {!done && (playing ? <SullyRun size={44} className="step-dog" /> : <SullyDog mood="point" size={46} className="step-dog" />)}
         <div key={i} className="stepbody">
           <span className={'stepicon ' + step.kind}><Icon size={22} aria-hidden /></span>
           <div>

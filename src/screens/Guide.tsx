@@ -1,5 +1,5 @@
 // "Parcours du jour": a full, hand-held trip for one real flight, shared by link.
-import { SullyDog } from '../Sully'
+import { SullyLive } from '../SullyLive'
 // Works without geolocation: every step is written out like a GPS and shown on the map,
 // and the traveller taps to confirm each step, up to "I've arrived at the gate".
 // Languages: French, English, Italian.
@@ -422,7 +422,7 @@ function GuideTrip({ trip }: { trip: Trip }) {
     <main className="guide">
       {langBar}
       <section className="g-hero done">
-        <SullyDog mood="happy" size={110} />
+        <SullyLive sequence={['jump', 'idle']} size={110} />
         <h1>{T('doneTitle', { g: trip.gate })}</h1>
         <p>{T('doneAt', { a: hm(parisMin(s.arrivedAt!)), b: trip.board, c: trip.close })}</p>
         <p>{T('bon', { t: trip.to })}</p>
