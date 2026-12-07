@@ -807,3 +807,20 @@ h1 { letter-spacing: -.01em } .sign-gate b { font-size: 54px } .sign-info b { fo
 .bubble { position: relative; margin: 0 0 18px; flex: 1; background: var(--cream); color: var(--navy); border-radius: 20px 20px 20px 6px; padding: 12px 14px; font-family: var(--display); font-weight: 600; font-size: 19px; line-height: 1.25; box-shadow: var(--shadow-2) }
 .bubble::before { content: ''; position: absolute; left: -7px; bottom: 6px; width: 16px; height: 16px; background: var(--cream); clip-path: polygon(100% 0, 0 100%, 100% 100%) }
 .bubble-rest { visibility: hidden }
+
+/* Real run cycle (sprite strip from the AI clip). */
+.sully-run { display: inline-block; flex: none; background: url(/brand/run-sheet.webp) 0 0 no-repeat; animation: runCycle 1333ms steps(32) infinite }
+@keyframes runCycle { to { background-position-x: var(--run-end) } }
+/* Runs in from off-screen left, decelerates, then the sitting dog takes over. */
+.runin { display: inline-block; animation: runIn var(--runin-ms) cubic-bezier(.2,.6,.35,1) both }
+@keyframes runIn { from { transform: translateX(-110vw) } }
+.runin-arrived { display: contents }
+.runin-arrived .sully-dog { animation: settle 380ms var(--ease-spring) both }
+@keyframes settle { from { transform: translateY(6px) scale(.96) } }
+/* Running across the whole screen, again and again (onboarding). */
+.run-across { position: relative; width: 100%; height: 130px; overflow: hidden }
+.run-across .sully-run { position: absolute; bottom: 0; left: 0; animation: runCycle 1333ms steps(32) infinite, across 4.2s linear infinite }
+@keyframes across { from { transform: translateX(-120%) } to { transform: translateX(calc(min(480px, 100vw) + 20%)) } }
+@media (prefers-reduced-motion: reduce) { .sully-run, .run-across .sully-run { animation: none } .run-across .sully-run { left: 50%; transform: translateX(-50%) } }
+.onb-art:has(.run-across) { align-self: stretch; width: auto; margin-inline: -20px }
+.welcome .runin { align-self: flex-start; height: 145px; display: flex; align-items: flex-end; padding-bottom: 4px }

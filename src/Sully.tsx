@@ -55,6 +55,32 @@ export function SullyDog({ mood = 'idle', size = 120, className = '', talking = 
   )
 }
 
+// Run cycle from an AI video clip (data/brand/clips/01-run.mp4, keyed by tools/brand_clips.py):
+// 32 frames at 24 fps in one strip, played with CSS steps().
+const RUN = { frames: 32, w: 264, h: 220 }
+
+/** Sully running on the spot (a real run cycle). `size` is the sprite height in px. */
+export function SullyRun({ size = 90, className = '', style }: { size?: number; className?: string; style?: React.CSSProperties }) {
+  const w = Math.round((size * RUN.w) / RUN.h)
+  return (
+    <span className={'sully-run ' + className} aria-hidden
+      style={{ width: w, height: size, backgroundSize: `${w * RUN.frames}px ${size}px`, ['--run-end' as string]: `${-w * RUN.frames}px`, ...style }} />
+  )
+}
+
+/** Sully runs in from the left edge of the screen to where he stands, then hands over to `children` (e.g. sitting and talking). */
+export function RunIn({ children, size = 100, duration = 1500 }: { children: React.ReactNode; size?: number; duration?: number }) {
+  const reduce = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+  const [arrived, setArrived] = useState(!!reduce)
+  useEffect(() => { if (arrived) return; const id = window.setTimeout(() => setArrived(true), duration); return () => clearTimeout(id) }, [arrived, duration])
+  if (arrived) return <span className="runin-arrived">{children}</span>
+  return (
+    <span className="runin" style={{ ['--runin-ms' as string]: `${duration}ms` }}>
+      <SullyRun size={size} />
+    </span>
+  )
+}
+
 /** Sully talking: the puppet speaks while the words type out in a bubble, then waits, paw raised. */
 export function SullySays({ text, size = 110, className = '' }: { text: string; size?: number; className?: string }) {
   const [n, setN] = useState(0)
