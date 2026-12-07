@@ -42,3 +42,10 @@ npm run lint
 - Every point of interest (gates, security checkpoints, passport control, check-in, shops, food outlets, toilets, services, transport), with its official name, category, terminal and public / restricted zone: the airport's public interactive plan (parisaeroport.fr/planpoi), read on 25 Nov 2026 into `data/adp_orly_poi.txt` and built by `tools/build_pois.py` into `src/pois.json`. Not open data: fine for a student prototype, ask ADP before any public launch. No ADP photo or description text is copied.
 - Flights: public Orly departure boards read on 7 Dec 2026 (schedule snapshot). Airline terminals: airportsdata.net (updated 27 Nov 2026). Gates, queue times and offers are simulated.
 - Photos of named shops and food outlets: Google Places API (New), through `api/photo.ts`. Set `GOOGLE_PLACES_KEY` in the Vercel project; without it the app shows its illustrations.
+
+## Brand (Sully logo)
+
+- Source: `data/brand/logo.jpg` (flat image, navy background). `python3 tools/brand_assets.py` (numpy, scipy, pillow) cuts it into `public/brand/`: the dog in two layers (body, tail), the head (icons), the clay wordmark, the plane.
+- `src/Sully.tsx`: `SullyDog` (moods `idle`, `happy`, `think`, `sleep`, `alert`), `SullyHead`, `Wordmark`, `Lockup` (the logo rebuilt live: trail, plane, dog). Animations are CSS, in `src/index.css` under "Sully, the dog", and stop with reduced motion.
+- Colours and type are the tokens at the top of `src/index.css`: navy `#0d1033`, orange `#f08a35`, cream `#fbf1e1`, gold `#f2b632`; Fredoka for titles, Nunito for text. One dark theme.
+- Only the tail moves on its own: the image is a single flat layer. Ears, eyes or new poses need a layered source.

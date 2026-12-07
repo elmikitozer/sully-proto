@@ -1,7 +1,8 @@
 // Watches the clock and pops an in-app banner (plus a system notification when
+import { SullyHead } from './Sully'
 // allowed) each time the assistant's advice changes, or the gate changes.
 import { useEffect, useRef, useState } from 'react'
-import { BellRing, X } from 'lucide-react'
+import { X } from 'lucide-react'
 import { milestones, notify, phaseAt, type MyTrip, type Phase } from './assistant'
 import { useNow } from './clock'
 import type { Flight, Lang, Plan } from './model'
@@ -41,7 +42,7 @@ export default function AssistantToasts({ lang, flight, plan, trip, onOpen }: { 
   return (
     <div key={toast.id} className="toast" role="status" aria-live="assertive">
       <button className="toast-body" onClick={() => { setToast(null); onOpen() }}>
-        <span className="toast-ico"><BellRing size={18} aria-hidden /></span>
+        <span className="toast-ico"><SullyHead size={34} /></span>
         <span><b>{toast.title}</b><span>{toast.body}</span></span>
       </button>
       <button className="toast-x" onClick={() => setToast(null)} aria-label={t(lang, 'gotIt')}><X size={16} /></button>

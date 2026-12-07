@@ -1,9 +1,10 @@
 // "Parcours du jour": a full, hand-held trip for one real flight, shared by link.
+import { SullyDog } from '../Sully'
 // Works without geolocation: every step is written out like a GPS and shown on the map,
 // and the traveller taps to confirm each step, up to "I've arrived at the gate".
 // Languages: French, English, Italian.
 import { useEffect, useMemo, useState } from 'react'
-import { Navigation, Search, BookUser, ChevronLeft, Check, ChevronDown, ChevronUp, Clock, Minus, Plane, Plus, ShieldCheck, ShoppingBag, TrainFront, Utensils, X, Footprints, ArrowUpDown, CornerUpLeft, CornerUpRight, PartyPopper, RotateCcw, MapPin } from 'lucide-react'
+import { Navigation, Search, BookUser, ChevronLeft, Check, ChevronDown, ChevronUp, Clock, Minus, Plane, Plus, ShieldCheck, ShoppingBag, TrainFront, Utensils, X, Footprints, ArrowUpDown, CornerUpLeft, CornerUpRight, RotateCcw, MapPin } from 'lucide-react'
 import MapView from '../MapView'
 import { borders, checkpoints, findFlight, gates, PASSPORT_MIN, places, starts, terminalOf, WALK, zoneOf, type Flight, type Place } from '../model'
 import { dijkstra, nodeOf, pathTo, pathLength, type Pt } from '../router'
@@ -421,7 +422,7 @@ function GuideTrip({ trip }: { trip: Trip }) {
     <main className="guide">
       {langBar}
       <section className="g-hero done">
-        <PartyPopper size={40} />
+        <SullyDog mood="happy" size={110} />
         <h1>{T('doneTitle', { g: trip.gate })}</h1>
         <p>{T('doneAt', { a: hm(parisMin(s.arrivedAt!)), b: trip.board, c: trip.close })}</p>
         <p>{T('bon', { t: trip.to })}</p>
