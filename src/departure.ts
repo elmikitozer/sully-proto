@@ -29,9 +29,31 @@ export const shortLabel = (d: Departure) => d.label.replace(/\s+\d{5}\s+.*$/, ''
 export const savedDeparture = (): Departure | undefined => load<Departure | null>('departure', null) ?? undefined
 export const saveDeparture = (d: Departure) => save('departure', d)
 
-/** Address search in the French national address base (free, no key). */
+/** Centre of Paris (Châtelet): searches favour it, and results are listed from the nearest to it. */
+const PARIS = { lat: 48.8566, lon: 2.3522 }
+const kmFromParis = (lat: number, lon: number) => {
+  const dLat = (lat - PARIS.lat) * 111, dLon = (lon - PARIS.lon) * 111 * Math.cos(PARIS.lat * Math.PI / 180)
+  return Math.hypot(dLat, dLon)
+}
+
+/**
+ * Address search in the French national address base (free, no key). The search is biased towards central Paris
+ * (lat/lon priority), then the matches are listed from the closest to the centre of Paris to the farthest.
+ */
 export async function geocode(q: string): Promise<{ label: string; lat: number; lon: number }[]> {
-  const urls = [`https://data.geopf.fr/geocodage/search?q=${encodeURIComponent(q)}&limit=5`, `https://api-adresse.data.gouv.fr/search/?q=${encodeURIComponent(q)}&limit=5`]
+  // The address base ranks all of France: "rue de la Paix" alone gives the suburbs first. When nothing in Paris
+  // comes back, the same search is made again inside Paris, and both lists are merged.
+  let found = await search(q)
+  if (!found.some((a) => / 75\d{3} /.test(` ${a.label} `)) && !/\b\d{5}\b/.test(q)) found = [...found, ...await search(`${q} Paris`)]
+  const seen = new Set<string>()
+  return found
+    .filter((a) => !seen.has(a.label) && !!seen.add(a.label))
+    .sort((a, b) => kmFromParis(a.lat, a.lon) - kmFromParis(b.lat, b.lon))
+    .slice(0, 6)
+}
+async function search(q: string): Promise<{ label: string; lat: number; lon: number }[]> {
+  const near = `&lat=${PARIS.lat}&lon=${PARIS.lon}&limit=10`
+  const urls = [`https://data.geopf.fr/geocodage/search?q=${encodeURIComponent(q)}${near}`, `https://api-adresse.data.gouv.fr/search/?q=${encodeURIComponent(q)}${near}`]
   for (const u of urls) {
     try {
       const r = await fetch(u); if (!r.ok) continue
