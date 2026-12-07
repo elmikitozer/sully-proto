@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Bus, Car, CarTaxiFront, ExternalLink, TrainFront, ListChecks, Luggage, MapPin, Plus, X, ArrowUpDown, BookUser, ChevronLeft, Volume2, VolumeX, CornerUpLeft, CornerUpRight, Footprints, Pause, Play, Plane, ShieldCheck, SkipBack, SkipForward, Sparkles } from 'lucide-react'
+import { Bus, Car, CarTaxiFront, ExternalLink, Navigation, TrainFront, ListChecks, Luggage, MapPin, Plus, X, ArrowUpDown, BookUser, ChevronLeft, Volume2, VolumeX, CornerUpLeft, CornerUpRight, Footprints, Pause, Play, Plane, ShieldCheck, SkipBack, SkipForward, Sparkles } from 'lucide-react'
 import MapView, { splitByLevel } from './MapView'
 import { BAGDROP_CLOSES_BEFORE_DEP_MIN, BAGDROP_MIN, DEFAULT_START, findFlight, isGate, placeById, places, plan, positionOf, routeToPlace, withHome, saveCustomFlight, MAX_STOPS, STOP_KINDS, WALK, type CustomFlight, type Flight, type Lang, type Place as PlaceT, type Plan, type PlanOpts, type PlaceKind, type StopKind } from './model'
 import { BOARD_BEFORE_MIN } from './flights-data'
@@ -13,7 +13,7 @@ import { award } from './rewards'
 import { t } from './i18n'
 import { easeInOut, reducedMotion } from './motion'
 import type { Pt } from './router'
-import { tabOf, useRoute, type Tab } from './route'
+import { href, tabOf, useRoute, type Route, type Tab } from './route'
 import { load, save } from './storage'
 import { DemoPill, TabBar, haptic, placeLabel, placeWhere } from './ui'
 import Onboarding from './Onboarding'
@@ -28,7 +28,9 @@ import Place, { placeMarkerKind } from './screens/Place'
 import MyFlight from './screens/MyFlight'
 
 export type StepKind = 'transit' | 'walk' | 'left' | 'right' | 'lift' | 'security' | 'stop' | 'gate'
-export interface Step { kind: StepKind; text: string; sub?: string; level: number; path: Pt[]; leg: number }
+export interface Step { kind: StepKind; text: string; sub?: string; level: number; path: Pt[]; leg: number; /** Minutes spent at this step (transport, bag drop, queue, stop). */ min?: number }
+/** Where the traveller is in a guidance: shared with the assistant card, which follows it. */
+export interface Progress { code: string; i: number; n: number; text: string; remainingMin: number; leftHome: boolean; passedSecurity: boolean; done: boolean }
 type Marker = { p: Pt; kind: 'start' | 'security' | 'stop' | 'gate'; label?: string }
 
 /** Split a same-level polyline into straight runs: a new run starts at every turn sharper than 30°. */
@@ -144,16 +146,16 @@ function buildSteps(p: Plan, lang: Lang, f: Flight): Step[] {
   const steps: Step[] = []
   if (p.home) {
     const at = p.legs[0]?.path[0]
-    if (at) steps.push({ kind: 'transit', text: t(lang, ('go_' + p.home.dep.mode) as never, { t: f.terminal }), sub: `≈ ${p.home.min} min · ${t(lang, ('sub_' + p.home.dep.mode) as never)}`, level: at.l, path: [at], leg: 0 })
+    if (at) steps.push({ kind: 'transit', text: t(lang, ('go_' + p.home.dep.mode) as never, { t: f.terminal }), sub: `≈ ${p.home.min} min · ${t(lang, ('sub_' + p.home.dep.mode) as never)}`, level: at.l, path: [at], leg: 0, min: p.home.min })
   }
   p.legs.forEach((leg, li) => {
     const target = leg.kind === 'toCheckin' ? t(lang, 'toCheckinT', { n: p.checkin?.name ?? '' }).trim() : leg.kind === 'toSecurity' ? t(lang, 'toSecurityT') : leg.kind === 'toPassport' ? t(lang, 'toPassportT') : leg.kind === 'toStop' && leg.stop ? (details(leg.stop.place).name ?? t(lang, (leg.stop.place.kind + 'Place') as never)) : t(lang, 'toGateT', { g: f.gate })
     steps.push(...walkSteps(leg.path, target, li, lang))
     const end = leg.path[leg.path.length - 1]
-    if (leg.kind === 'toCheckin') steps.push({ kind: 'stop', text: t(lang, 'stepBag'), sub: t(lang, 'bagSub', { n: p.checkinMin }), level: end.l, path: [end], leg: li })
-    if (leg.kind === 'toSecurity') steps.push({ kind: 'security', text: t(lang, 'stepSecurity', { n: p.security.name! }), sub: t(lang, 'wait', { n: p.waitMin }) + (p.lane ? ' · ' + t(lang, p.lane === 'priority' ? 'lanePriority' : 'laneAssisted') : '') + (profile().explain ? '. ' + t(lang, 'tipSecurity') : ''), level: end.l, path: [end], leg: li })
-    if (p.passportMin && leg.kind === (p.passport ? 'toPassport' : 'toSecurity')) steps.push({ kind: 'security', text: t(lang, 'stepPassport'), sub: t(lang, 'wait', { n: p.passportMin }) + (profile().explain ? '. ' + t(lang, 'tipPassport') : ''), level: end.l, path: [end], leg: li })
-    if (leg.kind === 'toStop' && leg.stop) steps.push({ kind: 'stop', text: t(lang, 'stepStop', { k: placeLabel(leg.stop.place, lang) }), sub: `${leg.stop.min} min`, level: end.l, path: [end], leg: li })
+    if (leg.kind === 'toCheckin') steps.push({ kind: 'stop', text: t(lang, 'stepBag'), sub: t(lang, 'bagSub', { n: p.checkinMin }), level: end.l, path: [end], leg: li, min: p.checkinMin })
+    if (leg.kind === 'toSecurity') steps.push({ kind: 'security', text: t(lang, 'stepSecurity', { n: p.security.name! }), sub: t(lang, 'wait', { n: p.waitMin }) + (p.lane ? ' · ' + t(lang, p.lane === 'priority' ? 'lanePriority' : 'laneAssisted') : '') + (profile().explain ? '. ' + t(lang, 'tipSecurity') : ''), level: end.l, path: [end], leg: li, min: p.waitMin })
+    if (p.passportMin && leg.kind === (p.passport ? 'toPassport' : 'toSecurity')) steps.push({ kind: 'security', text: t(lang, 'stepPassport'), sub: t(lang, 'wait', { n: p.passportMin }) + (profile().explain ? '. ' + t(lang, 'tipPassport') : ''), level: end.l, path: [end], leg: li, min: p.passportMin })
+    if (leg.kind === 'toStop' && leg.stop) steps.push({ kind: 'stop', text: t(lang, 'stepStop', { k: placeLabel(leg.stop.place, lang) }), min: leg.stop.min, sub: `${leg.stop.min} min`, level: end.l, path: [end], leg: li })
     if (leg.kind === 'toGate') steps.push({ kind: 'gate', text: t(lang, 'stepGate', { g: f.gate }), sub: t(lang, 'arrived') + (profile().explain ? ' ' + t(lang, 'tipGate') : ''), level: end.l, path: [end], leg: li })
   })
   return steps
@@ -275,11 +277,23 @@ export default function App() {
   const openPlace = (pid: number) => navigate({ screen: 'place', pid, from: homeStart })
   const exploreCat = (cat?: PlaceKind) => navigate({ screen: 'explore', cat, list: route.list }, { replace: screen === 'explore' })
   const guiding = screen === 'nav' || screen === 'placeNav'
+  // Guidance in progress: the other tabs stay usable, and a bar brings the traveller back to the same step.
+  const [guide, setGuide] = useState<{ route: Route; title: string; done?: boolean } | null>(null)
+  const guideTitle = screen === 'nav' && flight ? `${t(lang, 'gate')} ${flight.gate}` : screen === 'placeNav' && place ? placeLabel(place, lang) : ''
+  useEffect(() => {
+    if (guiding && guideTitle) setGuide((g) => ({ route, title: guideTitle, done: g && href(g.route) === href(route) ? g.done : false }))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [guiding, guideTitle, route])
+  const onArrived = () => setGuide((g) => (g ? { ...g, done: true } : g))
+  const [prog, setProg] = useState<Progress | null>(null)
+  const myProg = prog && myFlight && prog.code === myFlight.code && guide ? prog : null
+  const stopGuide = () => { if (guide) clearProgress(href(guide.route)); setGuide(null); setProg(null) }
 
+  const showResume = !!guide && !guide.done && (screen === 'home' || screen === 'explore' || screen === 'myflight')
   if (!onboarded) return <Onboarding lang={lang} setLang={setLang} profile={profId} onProfile={pickProfile} onDone={finishOnboarding} />
 
   return (
-    <div className={'app' + (guiding ? ' guiding' : '')}>
+    <div className={'app' + (guiding ? ' guiding' : '') + (showResume ? ' has-resume' : '')}>
       {!guiding && (
         <header className="topbar">
           <a className="brand" translate="no" href="/" onClick={(e) => { e.preventDefault(); navigate({ screen: 'home' }) }}>Sully</a>
@@ -293,13 +307,13 @@ export default function App() {
       <div key={profId ?? 'none'} className="screens">
       {screen === 'home' && (
         <Home dir={dir} lang={lang} query={query} setQuery={(q) => { setQuery(q); setErr(false) }} err={err} pos={homePos} setStart={(id) => { setHomeStart(id); setHere(null) }} submit={(c) => submit(c)} onCustom={addCustom}
-          current={myFlight} boardAt={boardAt} plan={myPlan} trip={trip} onAckGate={ackGate} profile={profId} onProfile={pickProfile} onProfileEdit={() => setProfOpen(true)}
+          current={myFlight} boardAt={boardAt} plan={myPlan} trip={trip} progress={myProg} onAckGate={ackGate} profile={profId} onProfile={pickProfile} onProfileEdit={() => setProfOpen(true)}
           rewards={<RewardsCard lang={lang} compact />}
           here={here && homePos.place ? <div className="banner here" role="status"><MapPin size={20} aria-hidden /><div><b>{t(lang, 'hereTitle')}</b><span>{positionLabel(homePos, lang)}</span></div><button className="here-x" onClick={() => setHere(null)} aria-label={t(lang, 'close')}><X size={16} /></button></div> : null}
           ideas={myPlan && boardAt ? <TimeIdeas lang={lang} boardAt={boardAt} totalMin={myPlan.totalMin} from={homeStartPt} fromZone={homePos.zone} gate={myPlan.gate} onPlace={openPlace} /> : null} onContinue={() => myFlight && submit(myFlight.code)} onShortcut={(k) => navigate({ screen: 'explore', cat: k })} />
       )}
       {screen === 'explore' && <Explore dir={dir} lang={lang} cat={route.cat} setCat={exploreCat} list={!!route.list} setList={(l) => navigate({ screen: 'explore', cat: route.cat, list: l }, { replace: true })} pos={homePos} setStart={setHomeStart} onPlace={openPlace} />}
-      {screen === 'myflight' && <MyFlight dir={dir} lang={lang} flight={myFlight} plan={myPlan} boardAt={boardAt} trip={trip}
+      {screen === 'myflight' && <MyFlight dir={dir} lang={lang} flight={myFlight} plan={myPlan} boardAt={boardAt} trip={trip} progress={myProg} onDelete={() => { stopGuide(); setTrip(null); setQuery(''); navigate({ screen: 'home' }) }}
         ideas={myPlan && boardAt ? <TimeIdeas lang={lang} boardAt={boardAt} totalMin={myPlan.totalMin} from={homeStartPt} fromZone={homePos.zone} gate={myPlan.gate} onPlace={openPlace} /> : null} onGuide={() => myFlight && submit(myFlight.code)} onAdd={() => navigate({ screen: 'home' })}
         rewards={<RewardsCard lang={lang} />}
         onGateChange={changeGate} onSetGate={setGate} onAckGate={ackGate} onReset={() => { resetClock(); const f = trip && findFlight(trip.code); if (trip && f) setTrip({ code: trip.code, boardAt: nowMs() + f.boardInMin * 60000 }) }} />}
@@ -309,7 +323,7 @@ export default function App() {
           onPlace={(pid) => navigate({ screen: 'place', pid, from: startId }, { replace: true })} />
       )}
       {screen === 'placeNav' && place && placeRoute && (
-        <Nav dir={dir} lang={lang} legs={[placeRoute.path]} steps={placeSteps} title={placeLabel(place, lang)}
+        <Nav dir={dir} lang={lang} legs={[placeRoute.path]} steps={placeSteps} title={placeLabel(place, lang)} progressKey={href(route)} onArrived={onArrived}
           markers={[{ p: start.pt, kind: 'start' }, { p: place, kind: placeMarkerKind(place), label: place.kind === 'gate' ? place.name : undefined }]}
           onBack={() => back({ screen: 'place', pid: place.pid, from: startId })} />
       )}
@@ -319,14 +333,20 @@ export default function App() {
           onStart={() => navigate({ ...route, screen: 'nav', code: flight.code, from: startId })} onBack={() => back({ screen: 'home' })} />
       )}
       {screen === 'nav' && flight && thePlan && (
-        <Nav dir={dir} lang={lang} legs={thePlan.legs.map((l) => l.path)} steps={steps} markers={markersOf(thePlan, start.pt, flight)} title={`${t(lang, 'gate')} ${flight.gate}`}
+        <Nav dir={dir} lang={lang} legs={thePlan.legs.map((l) => l.path)} steps={steps} markers={markersOf(thePlan, start.pt, flight)} title={`${t(lang, 'gate')} ${flight.gate}`} progressKey={href(route)} onArrived={onArrived} onProgress={(pr) => setProg({ ...pr, code: flight.code })}
           onBack={() => back({ ...route, screen: 'trip', code: flight.code, from: startId })} />
       )}
       </div>
       <RewardToast lang={lang} />
       {profOpen && <ProfileSheet lang={lang} value={profId} onPick={pickProfile} onClose={() => setProfOpen(false)} />}
       <AssistantToasts lang={lang} flight={myFlight} plan={myPlan} trip={trip} onOpen={() => navigate({ screen: 'myflight' })} />
-      {!guiding && <TabBar tab={tabOf(screen)} lang={lang} onTab={onTab} />}
+      {guide && showResume && (
+        <div className="resume" role="status">
+          <button className="resume-go" onClick={() => { haptic(); navigate(guide.route) }}><Navigation size={18} aria-hidden /><span><b>{t(lang, 'resumeGuide')}</b><small>{guide.title}</small></span></button>
+          <button className="resume-x" onClick={stopGuide} aria-label={t(lang, 'resumeStop')}><X size={18} /></button>
+        </div>
+      )}
+      <TabBar tab={tabOf(screen)} lang={lang} onTab={onTab} />
     </div>
   )
 }
@@ -455,10 +475,15 @@ const stayOf = (p: PlaceT) => details(p).stayMin
 export const MODE_ICON: Record<Mode, typeof Footprints> = { metro: TrainFront, bus: Bus, taxi: CarTaxiFront, car: Car }
 const STEP_ICON: Record<StepKind, typeof Footprints> = { transit: TrainFront, walk: Footprints, left: CornerUpLeft, right: CornerUpRight, lift: ArrowUpDown, security: ShieldCheck, stop: Sparkles, gate: Plane }
 
-function Nav({ dir, lang, legs, steps, markers, title, onBack }: { dir: string; lang: Lang; legs: Pt[][]; steps: Step[]; markers: Marker[]; title: string; onBack: () => void }) {
-  const [i, setI] = useState(0)
+/** Step reached in each guidance (by its address), so switching tabs and coming back resumes where the traveller was. */
+const navProgress = new Map<string, number>()
+const clearProgress = (key: string) => navProgress.delete(key)
+
+function Nav({ dir, lang, legs, steps, markers, title, progressKey, onArrived, onProgress, onBack }: { dir: string; lang: Lang; legs: Pt[][]; steps: Step[]; markers: Marker[]; title: string; progressKey: string; onArrived: () => void; onProgress?: (p: Omit<Progress, 'code'>) => void; onBack: () => void }) {
+  const [i, setI] = useState(() => Math.min(navProgress.get(progressKey) ?? 0, Math.max(0, steps.length - 1)))
+  useEffect(() => { navProgress.set(progressKey, i) }, [i, progressKey])
   const [frac, setFrac] = useState(0)
-  const [playing, setPlaying] = useState(true)
+  const [playing, setPlaying] = useState(() => !navProgress.get(progressKey)) // resumed: wait for the traveller
   const step = steps[i]
   const target = along(step.path, frac)
   // Prev/Next: glide the dot (and the camera following it) to the new step instead of teleporting.
@@ -500,11 +525,15 @@ function Nav({ dir, lang, legs, steps, markers, title, onBack }: { dir: string; 
     return () => { cancelAnimationFrame(raf); clearTimeout(pause) }
   }, [playing, i, step, steps.length])
   const remainingM = steps.slice(i).reduce((a, s) => a + (s.kind === 'walk' || s.kind === 'left' || s.kind === 'right' ? s.path.reduce((b, q, k) => b + (k ? Math.hypot(q.x - s.path[k - 1].x, q.y - s.path[k - 1].y) : 0), 0) : 0), 0)
+  // Remaining time: walking still ahead + time at the steps not done yet (the current one counts until it is left).
+  const remainingMin = Math.ceil(remainingM / WALK / 60) + steps.slice(i).reduce((a, s) => a + (s.min ?? 0), 0)
+  const leftHome = i > 0 || steps[0]?.kind !== 'transit', passedSecurity = steps.slice(0, i).some((s) => s.kind === 'security')
+  useEffect(() => { onProgress?.({ i, n: steps.length, text: step.text, remainingMin, leftHome, passedSecurity, done: i === steps.length - 1 }) }, [i, remainingMin, step.text, steps.length]) // eslint-disable-line react-hooks/exhaustive-deps
   const go = (d: number) => { haptic(); if (!reducedMotion()) setHop({ from: dot, k: 0 }); setI((x) => Math.max(0, Math.min(steps.length - 1, x + d))); setFrac(0) }
   const Icon = STEP_ICON[step.kind]
   const done = i === steps.length - 1
   // Extime Rewards mock-up: reaching the destination with guidance earns points (once per destination and day).
-  useEffect(() => { if (done && steps.length > 1) award('guide', `${title}:${new Date().toDateString()}`) }, [done, steps.length, title])
+  useEffect(() => { if (done && steps.length > 1) { award('guide', `${title}:${new Date().toDateString()}`); onArrived() } }, [done, steps.length, title]) // eslint-disable-line react-hooks/exhaustive-deps
   // Voice guidance: reads each new step aloud (hands busy with luggage or kids, low vision).
   const canSpeak = typeof window !== 'undefined' && 'speechSynthesis' in window
   const [voice, setVoiceState] = useState<boolean>(() => canSpeak && load('voice', false))

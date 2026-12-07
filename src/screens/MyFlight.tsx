@@ -1,11 +1,18 @@
 import { useState } from 'react'
-import { Bell, BellRing, Clock, FastForward, Navigation, PlaneTakeoff, RotateCcw, Shuffle, TicketsPlane, TriangleAlert } from 'lucide-react'
+import { Bell, BellRing, Check, Clock, FastForward, Navigation, PlaneTakeoff, RotateCcw, Shuffle, TicketsPlane, Trash2, TriangleAlert } from 'lucide-react'
 import { isGate, type Flight, type Lang, type Plan } from '../model'
 import { t } from '../i18n'
 import { haptic } from '../ui'
 import { hhmm } from './Home'
 import { advanceClock, useNow } from '../clock'
 import { milestones, phaseAt, useApiStatus, type MyTrip, type Phase } from '../assistant'
+import type { Progress } from '../App'
+
+/** What the assistant says while the traveller is being guided: where they are, and when they will reach the gate. */
+export function progressText(p: Progress, lang: Lang, f: Flight, now: number) {
+  if (p.done) return t(lang, 'progAtGate', { g: f.gate })
+  return t(lang, 'progEnRoute', { s: p.i + 1, n: p.n, a: hhmm(new Date(now + p.remainingMin * 60000)) })
+}
 
 export function phaseText(phase: Phase, lang: Lang, f: Flight, plan: Plan, boardAt: number) {
   const m = milestones(boardAt, plan)
@@ -37,10 +44,11 @@ export function GateBanner({ lang, trip, plan, onSee, onAck }: { lang: Lang; tri
 
 interface Props {
   dir: string; lang: Lang; flight: Flight | null; plan: Plan | null; boardAt: number | null; trip: MyTrip | null
+  /** Guidance in progress for this flight: the assistant follows it. */ progress?: Progress | null; onDelete: () => void
   onGuide: () => void; onAdd: () => void; onGateChange: () => void; onSetGate: (g: string) => void; onAckGate: () => void; onReset: () => void; ideas: React.ReactNode; rewards?: React.ReactNode
 }
 
-export default function MyFlight({ dir, lang, flight, plan, boardAt, trip, onGuide, onAdd, onGateChange, onSetGate, onAckGate, onReset, ideas, rewards }: Props) {
+export default function MyFlight({ dir, lang, flight, plan, boardAt, trip, progress: pr, onDelete, onGuide, onAdd, onGateChange, onSetGate, onAckGate, onReset, ideas, rewards }: Props) {
   const [gateIn, setGateIn] = useState('')
   const gateTyped = gateIn.toUpperCase().replace(/\s+/g, '')
   const now = useNow(1000)
@@ -59,8 +67,18 @@ export default function MyFlight({ dir, lang, flight, plan, boardAt, trip, onGui
   const mm = Math.floor(left / 60000), ss = Math.floor((left % 60000) / 1000)
   const ms = plan ? milestones(boardAt, plan) : null
   const phase = ms ? phaseAt(now, ms) : null
-  const margin = plan ? Math.round(left / 60000) - plan.totalMin : null
+  // While guided, the remaining time comes from where the traveller is, not from the whole trip.
+  const toGate = pr ? pr.remainingMin : plan?.totalMin ?? 0
+  const margin = plan ? Math.round(left / 60000) - toGate : null
   const askNotif = async () => { try { setPerm(await Notification.requestPermission()) } catch { setPerm('denied') } }
+  const eta = now + toGate * 60000
+  // Guided: milestones are ticked as the traveller passes them; the gate time becomes an estimated arrival.
+  const guided = pr && ms && plan ? [
+    ...(plan.home ? [{ label: t(lang, pr.leftHome ? 'msLeftHome' : 'msLeaveHome'), right: pr.leftHome ? '' : hhmm(new Date(ms.leaveAt)), state: pr.leftHome ? 'done' : 'next' }] : []),
+    ...(!plan.airside ? [{ label: t(lang, pr.passedSecurity ? 'msSecurityDone' : 'msSecurity'), right: '', state: pr.passedSecurity ? 'done' : pr.leftHome ? 'next' : '' }] : []),
+    { label: t(lang, pr.done ? 'msAtGate' : 'msGateEta'), right: pr.done ? '' : hhmm(new Date(eta)), state: pr.done ? 'done' : pr.passedSecurity || plan.airside ? 'next' : '' },
+    { label: t(lang, 'msBoard'), right: hhmm(new Date(ms.boardAt)), state: pr.done ? 'next' : '' },
+  ] : null
   const steps = ms ? [
     { at: ms.leaveAt, label: t(lang, plan?.home ? 'msLeaveHome' : plan?.airside ? 'msLeaveAir' : 'msLeave') },
     { at: ms.gateBy, label: t(lang, 'msGate') },
@@ -95,16 +113,17 @@ export default function MyFlight({ dir, lang, flight, plan, boardAt, trip, onGui
       {plan && phase && ms && (
         <section className={'card assistant ' + phase}>
           <div className="assistant-head"><span className="pulse" aria-hidden /><b>{t(lang, 'assistant')}</b></div>
-          <p className="assistant-now">{phaseText(phase, lang, flight, plan, boardAt)}</p>
+          <p className="assistant-now">{pr ? progressText(pr, lang, flight, now) : phaseText(phase, lang, flight, plan, boardAt)}</p>
+          {pr && !pr.done && <p className="assistant-step">{t(lang, 'progNow', { s: pr.text })}</p>}
           <ol className="milestones">
-            {steps.map((s, i) => {
+            {guided ? guided.map((s, i) => <li key={i} className={s.state}><span className="ms-dot" /><span>{s.label}</span><b>{s.state === 'done' ? <Check size={16} aria-label="✓" /> : s.right}</b></li>) : steps.map((s, i) => {
               const done = now >= s.at, next = !done && (i === 0 || now >= steps[i - 1].at)
               return <li key={i} className={done ? 'done' : next ? 'next' : ''}><span className="ms-dot" /><span>{s.label}</span><b>{hhmm(new Date(s.at))}</b></li>
             })}
           </ol>
           <ul className="summary">
-            {!plan.airside && <li><span>{t(lang, 'bestSecurity')}</span><b>{plan.security.name} · {plan.waitMin} min{plan.lane ? ` · ${t(lang, plan.lane === 'priority' ? 'lanePriority' : 'laneAssisted')}` : ''}</b></li>}
-            <li><span>{t(lang, 'timeToGate')}</span><b>{plan.totalMin} min</b></li>
+            {!plan.airside && !pr?.passedSecurity && <li><span>{t(lang, 'bestSecurity')}</span><b>{plan.security.name} · {plan.waitMin} min{plan.lane ? ` · ${t(lang, plan.lane === 'priority' ? 'lanePriority' : 'laneAssisted')}` : ''}</b></li>}
+            <li><span>{t(lang, pr ? 'timeLeftToGate' : 'timeToGate')}</span><b>{toGate} min</b></li>
           </ul>
           {margin != null && <p className={(margin >= 10 ? 'ok' : 'warn') + ' marginline'}>{margin >= 0 ? t(lang, 'margin', { n: margin }) : t(lang, 'late', { n: -margin })}</p>}
           {perm !== 'granted'
@@ -131,6 +150,7 @@ export default function MyFlight({ dir, lang, flight, plan, boardAt, trip, onGui
           <button onClick={() => advanceClock(15)}><FastForward size={16} aria-hidden /> {t(lang, 'plus15')}</button>
           <button onClick={onGateChange}><Shuffle size={16} aria-hidden /> {t(lang, 'simGate')}</button>
           <button onClick={onReset}><RotateCcw size={16} aria-hidden /> {t(lang, 'resetDemo')}</button>
+          <button onClick={() => { haptic(); onDelete() }}><Trash2 size={16} aria-hidden /> {t(lang, 'deleteFlight')}</button>
         </div>
         {apiAt && <p className="hint"><Clock size={12} aria-hidden /> {t(lang, 'live', { t: hhmm(new Date(apiAt)) })}</p>}
       </section>

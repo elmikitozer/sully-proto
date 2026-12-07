@@ -7,7 +7,8 @@ import { ProfileChoices, PROFILE_ICON } from '../Profile'
 import { PositionField } from '../Position'
 import { useNow } from '../clock'
 import { milestones, phaseAt, type MyTrip } from '../assistant'
-import { GateBanner, phaseText } from './MyFlight'
+import { GateBanner, phaseText, progressText } from './MyFlight'
+import type { Progress } from '../App'
 import { t } from '../i18n'
 import { VoiceButton, spokenFlight } from '../Voice'
 import { KindBadge, CAT_KEY, haptic } from '../ui'
@@ -19,12 +20,13 @@ interface Props {
   dir: string; lang: Lang; query: string; setQuery: (q: string) => void; err: boolean
   pos: Position; setStart: (s: string) => void; submit: (code?: string) => void; onCustom: (c: CustomFlight) => void
   current: Flight | null; boardAt: number | null; plan: Plan | null; trip: MyTrip | null; onAckGate: () => void; ideas: React.ReactNode; onContinue: () => void; onShortcut: (k: PlaceKind) => void
+  /** Guidance in progress for this flight: the card follows it. */ progress?: Progress | null
   profile: ProfileId | null; onProfile: (id: ProfileId) => void; onProfileEdit: () => void; here: React.ReactNode; rewards: React.ReactNode
 }
 
 const inText = (lang: Lang, min: number) => t(lang, 'inMin', { n: min })
 
-export default function Home({ dir, lang, query, setQuery, err, pos, setStart, submit, onCustom, current, boardAt, plan, trip, onAckGate, ideas, onContinue, onShortcut, profile, onProfile, onProfileEdit, here, rewards }: Props) {
+export default function Home({ dir, lang, query, setQuery, err, pos, setStart, submit, onCustom, current, boardAt, plan, trip, progress, onAckGate, ideas, onContinue, onShortcut, profile, onProfile, onProfileEdit, here, rewards }: Props) {
   const now = useNow(5000)
   const mins = boardAt ? Math.max(0, Math.round((boardAt - now) / 60000)) : 0
   const phase = boardAt && plan ? phaseAt(now, milestones(boardAt, plan)) : null
@@ -45,7 +47,7 @@ export default function Home({ dir, lang, query, setQuery, err, pos, setStart, s
             <span className="sign-info"><b>{current.terminal}</b><span>{t(lang, 'boardsIn')} <b>{inText(lang, mins).replace(/^(dans|in) /, '')}</b></span></span>
             <ArrowUpRight className="sign-arrow" size={36} strokeWidth={2.5} aria-hidden />
           </span>
-          {phase && plan && <span className={'hero-phase ' + phase}><span className="pulse" aria-hidden />{phaseText(phase, lang, current, plan, boardAt)}</span>}
+          {phase && plan && <span className={'hero-phase ' + phase}><span className="pulse" aria-hidden />{progress ? progressText(progress, lang, current, now) : phaseText(phase, lang, current, plan, boardAt)}</span>}
         </button>
       ) : (
         <h1>{t(lang, 'tagline')}</h1>

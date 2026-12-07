@@ -639,3 +639,14 @@ input, select, a { touch-action: manipulation }
 .tl-dot.start.arrive { background: var(--card); outline-color: var(--muted); border-width: 6px }
 .maplink { color: inherit; font-weight: 600; text-decoration: underline; white-space: nowrap }
 .maplink svg { vertical-align: -1px }
+
+/* Guidance keeps the tab bar: the map and step card stop above it */
+main.nav { height: calc(100dvh - var(--tabbar-h) - max(8px, env(safe-area-inset-bottom, 0px))); flex: none }
+main.nav .stepcard { padding-bottom: 14px }
+/* "Back to guidance" bar, above the tab bar on the other tabs */
+.resume { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(var(--tabbar-h) + 12px + env(safe-area-inset-bottom, 0px)); width: min(456px, calc(100% - 24px)); z-index: 26; display: flex; align-items: stretch; background: var(--route); color: #fff; border-radius: var(--r-lg); box-shadow: var(--shadow-2); overflow: hidden; animation: riseIn 260ms var(--ease-out) both }
+.resume-go { flex: 1; display: flex; align-items: center; gap: 12px; padding: 10px 14px; min-height: 52px; border: 0; background: none; color: inherit; text-align: left }
+.resume-go span { display: flex; flex-direction: column } .resume-go b { font-size: 15px } .resume-go small { font-size: 13px; opacity: .85 }
+.resume-x { flex: none; width: 52px; border: 0; border-left: 1px solid rgba(255,255,255,.25); background: none; color: inherit; display: grid; place-items: center }
+.assistant-step { margin: -4px 0 0; font-size: 15px; color: var(--muted); line-height: 1.4 }
+.app.has-resume main:not(.mapmode) { padding-bottom: calc(var(--tabbar-h) + 100px + env(safe-area-inset-bottom, 0px)) }
