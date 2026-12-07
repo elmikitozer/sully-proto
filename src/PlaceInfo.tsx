@@ -4,6 +4,7 @@ import { details, openState, priceText, TAGS } from './details'
 import { useNow } from './clock'
 import { zoneOf, type Lang, type Place } from './model'
 import { t } from './i18n'
+import { award } from './rewards'
 import { haptic, placeLabel, placeWhere } from './ui'
 
 interface Photo { url: string; by: string | null }
@@ -63,7 +64,7 @@ export default function PlaceInfo({ place, lang, walkMin, queue, fromLabel, onGo
           <div className="offer-top"><span className="sponsored">{t(lang, 'sponsored')}</span><b>{d.offer.text[lang]}</b></div>
           {code
             ? <div className="offer-code"><QrCode size={40} aria-hidden /><span><small>{t(lang, 'showAtTill')}</small><b>{d.offer.code}</b></span></div>
-            : <button className="offer-btn" onClick={() => { haptic(); setCode(true) }}>{t(lang, 'getOffer')}</button>}
+            : <button className="offer-btn" onClick={() => { haptic(); setCode(true); award('offer', String(place.pid)) }}>{t(lang, 'getOffer')}</button>}
         </div>
       )}
       {onGo && <button className="primary" onClick={() => { haptic(); onGo() }}><Navigation size={18} aria-hidden /> {t(lang, 'directions')}</button>}

@@ -90,7 +90,7 @@ const UI = {
   startAtAirport: tx('Je commence le parcours à', 'I start the route at', 'Inizio il percorso alle'),
   startFrom: tx('Je pars de', 'I start from', 'Parto da'),
   backApp: tx('Retour à Sully', 'Back to Sully', 'Torna a Sully'),
-  demoNote: tx('Vol de démonstration : compagnie, horaires et porte fictifs.', 'Demo flight: airline, times and gate are fictional.', 'Volo dimostrativo: compagnia, orari e gate fittizi.'),
+  demoNote: tx('Vol du programme d’Orly. Porte simulée tant qu’elle n’est pas publiée : vérifie-la sur les écrans.', 'Flight from the Orly programme. The gate is simulated until it is published: check it on the screens.', 'Volo del programma di Orly. Gate simulato finché non è pubblicato: controllalo sugli schermi.'),
   passTitle: tx('Contrôle des passeports', 'Passport control', 'Controllo passaporti'),
   pass1: tx('Vol hors espace Schengen : présente ton passeport (ou les sas PARAFE si ton passeport est biométrique).', 'Flight outside the Schengen area: show your passport (or use the PARAFE e-gates with a biometric passport).', 'Volo fuori dall’area Schengen: mostra il passaporto (o usa i varchi PARAFE con passaporto biometrico).'),
   pass2: tx('Garde ta carte d’embarquement à la main, on peut te la demander.', 'Keep your boarding pass ready, you may be asked for it.', 'Tieni pronta la carta d’imbarco, potrebbero chiedertela.'),
@@ -160,6 +160,7 @@ const fill = (s: string, v: Record<string, string | number> = {}) => s.replace(/
 
 // Italian for the turn-by-turn lines (built in English by the shared router, then translated).
 const IT_GPS: [RegExp, string][] = [
+  [/Walk towards/g, 'Cammina verso'], [/, past /g, ', passando davanti a '], [/ after /g, ' dopo '], [/, then go past /g, ', poi passa davanti a '], [/, as far as /g, ', fino a '], [/the toilets/g, 'i bagni'], [/the information kiosk/g, 'il totem informazioni'], [/the information desk/g, 'il punto informazioni'], [/the security check/g, 'il controllo di sicurezza'], [/check-in zone/g, 'zona check-in'], [/Take the lift to level/g, 'Prendi l’ascensore fino al livello'],
   [/Walk (\d+) m/g, 'Cammina per $1 m'], [/, then walk (\d+) m/g, ', poi cammina per $1 m'], [/\btowards\b/g, 'verso'],
   [/Turn left/g, 'Gira a sinistra'], [/Turn right/g, 'Gira a destra'], [/Bear left/g, 'Tieni la sinistra'], [/Bear right/g, 'Tieni la destra'],
   [/Take the lift or escalator to level/g, 'Prendi l’ascensore o la scala mobile fino al livello'], [/landmark:/g, 'riferimento:'],

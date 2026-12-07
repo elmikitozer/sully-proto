@@ -3,20 +3,19 @@
 //   /                                    home (Trip tab)
 //   /explore?c=toilet                    Explore tab
 //   /my-flight                           My flight tab
-//   /flight/SL1204?from=m14&stop=toilet  trip overview
+//   /flight/TO4758?from=m14&stop=212,87  trip overview, with the places chosen as stops on the way
 //   /flight/SL1204/go?from=m14           step-by-step guidance to the gate
 //   /place/123?from=m14                  one place, with its route
 //   /place/123/go?from=m14               guidance to that place
 import { useCallback, useEffect, useState } from 'react'
-import type { PlaceKind, StopKind } from './model'
+import type { PlaceKind } from './model'
 
 export type Screen = 'home' | 'explore' | 'myflight' | 'trip' | 'nav' | 'place' | 'placeNav'
 export type Tab = 'home' | 'explore' | 'myflight'
-export interface Route { screen: Screen; code?: string; pid?: number; from?: string; stop?: StopKind; cat?: PlaceKind; list?: boolean }
+export interface Route { screen: Screen; code?: string; pid?: number; from?: string; /** Places (pid) chosen as stops on the way to the gate. */ stops?: number[]; cat?: PlaceKind; list?: boolean }
 
 // Depth drives the slide direction: tabs are level 0, details 1, guidance 2.
 const DEPTH: Record<Screen, number> = { home: 0, explore: 0, myflight: 0, trip: 1, place: 1, nav: 2, placeNav: 2 }
-const STOPS: StopKind[] = ['restaurant', 'toilet', 'info']
 const CATS: PlaceKind[] = ['toilet', 'restaurant', 'shop', 'info', 'gate', 'security', 'checkin', 'service', 'transport']
 
 export const tabOf = (s: Screen): Tab => (s === 'explore' || s === 'place' || s === 'placeNav' ? 'explore' : s === 'myflight' ? 'myflight' : 'home')
@@ -33,20 +32,20 @@ export function parse(loc: { pathname: string; search: string }): Route {
   const pl = path.match(/^\/place\/(\d+)(\/go)?$/)
   if (pl) return { screen: pl[2] ? 'placeNav' : 'place', pid: Number(pl[1]), from }
   const m = path.match(/^\/flight\/([^/]+)(\/go)?$/i)
-  if (!m) return { screen: 'home' }
-  const stop = q.get('stop') as StopKind | null
+  if (!m) return { screen: 'home', from } // ?from= on the home page: a "You are here" link or QR code
+  const stops = (q.get('stop') ?? '').split(',').filter((x) => /^\d+$/.test(x)).map(Number)
   return {
     screen: m[2] ? 'nav' : 'trip',
     code: decodeURIComponent(m[1]).toUpperCase(),
     from,
-    stop: stop && STOPS.includes(stop) ? stop : undefined,
+    stops: stops.length ? stops : undefined,
   }
 }
 
 export function href(r: Route): string {
   const q = new URLSearchParams()
   if (r.from && r.screen !== 'myflight' && r.screen !== 'home') q.set('from', r.from)
-  if (r.stop && (r.screen === 'trip' || r.screen === 'nav')) q.set('stop', r.stop)
+  if (r.stops?.length && (r.screen === 'trip' || r.screen === 'nav')) q.set('stop', r.stops.join(','))
   if (r.cat && r.screen === 'explore') q.set('c', r.cat)
   if (r.list && r.screen === 'explore') q.set('v', 'list')
   const qs = q.toString() ? '?' + q.toString() : ''
