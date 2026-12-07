@@ -503,3 +503,150 @@ input, select, a { touch-action: manipulation }
 .guide-link { display: flex; gap: 12px; align-items: center; border: 1px solid var(--line); background: var(--card-2); border-radius: var(--r-md); padding: 12px 14px; color: var(--ink); text-decoration: none; min-height: 56px }
 .guide-link span { display: flex; flex-direction: column; gap: 2px }
 .guide-link small { color: var(--muted); font-size: 13px }
+
+/* ───────── Profile, "you are here", real flights (Dec 2026) ───────── */
+.screens { display: contents }
+.profiles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px }
+.profiles button { display: flex; align-items: flex-start; gap: 10px; text-align: left; padding: 12px; min-height: 64px; border: 1px solid var(--line); background: var(--card); border-radius: var(--r-md); transition: border-color 150ms ease, background-color 150ms ease, transform 120ms var(--ease-out) }
+.profiles button:active { transform: scale(0.98) }
+.profiles button > svg { flex: none; margin-top: 2px; color: var(--muted) }
+.profiles button span { display: flex; flex-direction: column; gap: 2px; min-width: 0 }
+.profiles button b { font-size: 15px; line-height: 1.2 }
+.profiles button small { font-size: 12px; color: var(--muted); line-height: 1.3 }
+.profiles .on { border-color: var(--ink); background: var(--accent-soft) }
+.profiles .on > svg { color: var(--ink) }
+.profcard { display: flex; flex-direction: column; gap: 12px }
+.profcard h3 { margin: 0 0 2px; font-size: 18px }
+.profline { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; padding: 10px 14px; min-height: 52px; border: 1px solid var(--line); background: var(--card); border-radius: var(--r-md) }
+.profline > svg { flex: none }
+.profline span { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0 }
+.profline b { font-size: 14px }
+.profline small { font-size: 12px; color: var(--muted); line-height: 1.35 }
+.profline em { font-style: normal; font-size: 13px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px }
+.onb-slide.ask { justify-content: flex-start; padding-top: 28px }
+.onb-slide.ask h1 { font-size: 36px }
+.onb-slide.ask p { font-size: 15px; margin-bottom: 8px }
+
+.modal { position: fixed; inset: 0; z-index: 60; background: rgba(10,12,16,.5); display: flex; align-items: flex-end; justify-content: center; animation: fadeIn 160ms ease both }
+.modal-sheet { position: relative; width: 100%; max-width: 480px; max-height: 88dvh; overflow-y: auto; overscroll-behavior: contain; background: var(--card); border-radius: var(--r-xl) var(--r-xl) 0 0; padding: 20px 18px max(20px, env(safe-area-inset-bottom, 0px)); display: flex; flex-direction: column; gap: 12px; box-shadow: var(--shadow-up); animation: sheetUp 260ms var(--ease-out) both }
+.modal-sheet .sheet-title { margin: 0; padding-right: 40px }
+.modal-x { position: absolute; right: 12px; top: 12px; width: 36px; height: 36px; border: 0; border-radius: 999px; background: var(--chip); color: var(--muted); display: grid; place-items: center }
+@keyframes fadeIn { from { opacity: 0 } }
+@keyframes sheetUp { from { transform: translateY(24px); opacity: 0 } }
+@media (prefers-reduced-motion: reduce) { .modal, .modal-sheet { animation: none } }
+
+.posbtn { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--card); color: var(--ink); font-size: 16px; font-weight: 500; text-align: left }
+.posbtn span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.posbtn svg { flex: none; color: var(--muted) }
+.posbtn svg:first-child { color: var(--route) }
+.field.inline .posbtn { width: auto; max-width: 68%; min-height: 44px; font-size: 15px }
+.places li.cur { background: var(--accent-soft) }
+.qr-hint svg { vertical-align: -2px }
+.banner.here { align-items: center; background: color-mix(in srgb, var(--route) 10%, var(--card)); border-color: color-mix(in srgb, var(--route) 35%, transparent) }
+.banner.here > svg { color: var(--route); flex: none }
+.banner.here > div { flex: 1; min-width: 0 }
+.here-x { flex: none; width: 32px; height: 32px; border: 0; border-radius: 999px; background: transparent; color: var(--muted); display: grid; place-items: center }
+.hereqr { border-top: 1px solid var(--line); padding-top: 4px }
+.hereqr-body { display: flex; gap: 14px; align-items: center; padding: 8px 0 4px }
+.hereqr .qr { flex: none; width: 132px; height: 132px; background: #fff; border-radius: var(--r-md); border: 1px solid var(--line); overflow: hidden }
+.hereqr .qr svg { width: 100%; height: 100%; display: block }
+.hereqr-body > div:last-child { display: flex; flex-direction: column; gap: 4px; min-width: 0 }
+.hereqr code { font-size: 12px; color: var(--muted); word-break: break-all }
+
+.flights.real button { grid-template-columns: 56px 1fr auto; align-items: center; min-height: 56px }
+.flights .f-time { font-family: var(--display); font-size: 22px; line-height: 1 }
+.flights .f-main { display: flex; flex-direction: column; gap: 2px; min-width: 0 }
+.flights .f-main small { color: var(--muted); font-size: 13px }
+.flights.real em { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; font-weight: 600; color: var(--ink) }
+.flights.real em small { font-weight: 400; color: var(--muted); font-size: 12px }
+.manual { display: flex; flex-direction: column; gap: 10px }
+.manual-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px }
+.manual input[aria-invalid="true"] { border-color: var(--danger) }
+.check { display: flex; align-items: center; gap: 10px; font-size: 14px; min-height: 44px }
+.check input { width: 20px; height: 20px; accent-color: var(--ink) }
+.primary:disabled { opacity: .45; cursor: not-allowed }
+.hint.warn { color: var(--warn) }
+.gateedit { display: flex; flex-direction: column; gap: 10px }
+.gateedit-row { display: flex; gap: 8px }
+.gateedit-row input { flex: 1; min-width: 0; font-size: 16px; padding: 10px 12px; min-height: 44px; border-radius: var(--r-md); border: 1px solid var(--line); background: var(--card); color: var(--ink) }
+.gateedit-row button { flex: none; min-height: 44px; padding: 0 14px; border: 0; border-radius: var(--r-md); background: var(--ink); color: var(--bg); font-weight: 600 }
+.gateedit-row button:disabled { opacity: .4 }
+.tips { background: var(--card-2); border: 1px solid var(--line); border-radius: var(--r-md); padding: 12px 14px; font-size: 14px }
+.tips ul { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 4px; color: var(--muted); line-height: 1.4 }
+
+/* ───────── Extime Rewards mock-up, bag drop ───────── */
+.rewards { display: flex; flex-direction: column; gap: 10px }
+.rw-head { display: flex; align-items: center; gap: 12px }
+.rw-head > div { flex: 1; display: flex; flex-direction: column; min-width: 0 }
+.rw-head small, .rw-total small { font-size: 12px; color: var(--muted) }
+.rw-ico { flex: none; width: 40px; height: 40px; border-radius: var(--r-md); background: var(--asphalt); color: var(--signal); display: grid; place-items: center }
+.rw-total { display: flex; flex-direction: column; align-items: flex-end }
+.rw-total b { font-family: var(--display); font-size: 28px; line-height: 1 }
+.rw-bar { height: 8px; border-radius: 999px; background: var(--chip); overflow: hidden }
+.rw-bar span { display: block; height: 100%; background: var(--signal); border-radius: 999px; transition: width 400ms var(--ease-out) }
+.rewards .hint svg { vertical-align: -2px }
+.rw-ways { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px }
+.rw-ways li { display: flex; align-items: center; gap: 10px; min-height: 40px; font-size: 14px; border-top: 1px solid var(--line) }
+.rw-ways li span { flex: 1 }
+.rw-ways li > svg:first-child { color: var(--muted); flex: none }
+.rw-ways li.done { color: var(--muted) }
+.rw-ways li.done > svg:last-child { color: var(--ok) }
+.rw-sp { flex: none !important; width: 14px }
+.rw-toast { position: fixed; left: 50%; bottom: calc(var(--tabbar-h) + 20px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 70; display: flex; align-items: center; gap: 10px; padding: 10px 16px; border-radius: 999px; background: var(--asphalt); color: #fff; box-shadow: var(--shadow-2); animation: riseIn 240ms var(--ease-out) both; width: max-content; max-width: calc(100vw - 32px) }
+.rw-toast svg { color: var(--signal); flex: none }
+.rw-toast span { display: flex; flex-direction: column; line-height: 1.2 }
+.rw-toast small { font-size: 12px; opacity: .75 }
+.app.guiding ~ .rw-toast, .guiding .rw-toast { bottom: auto; top: calc(72px + env(safe-area-inset-top, 0px)) }
+.muted.warn { color: var(--warn) }
+
+/* Stops on the way: the chosen ones, and the picker where each place shows the time it adds */
+.stoplist { list-style: none; margin: 0; padding: 0; display: grid; background: var(--card); border: 1px solid var(--line); border-radius: var(--r-lg); overflow: hidden }
+.stoplist li { display: flex; align-items: center; gap: 10px; padding: 8px 6px 8px 12px }
+.stoplist li + li { border-top: 1px solid var(--line) }
+.stoplist li > svg { flex: none; color: var(--muted) }
+.stoplist li > button { flex: none; width: 44px; height: 44px; border: 0; background: none; color: var(--muted); display: grid; place-items: center; border-radius: 999px }
+.stopnum { flex: none; width: 22px; height: 22px; border-radius: 999px; background: var(--ink); color: var(--bg); font-size: 12px; font-weight: 700; display: grid; place-items: center }
+.stopsum { margin: 0; font-size: 14px; font-weight: 600 }
+.chips button:disabled { opacity: .45 }
+.chips button svg { vertical-align: -2px }
+.stopopts button { align-items: flex-start; min-height: 64px }
+.stopopts .pl-main b { white-space: normal }
+.stopadd { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; text-align: right; max-width: 38% }
+.stopadd b { font-family: var(--display); font-size: 20px; font-weight: 700; line-height: 1.1; white-space: nowrap }
+.stopadd small { font-size: 12px; font-weight: 600; line-height: 1.25 }
+.pass-count b small { font-size: 16px; font-weight: 600; color: var(--muted) }
+
+/* Voice search: microphone in the search fields */
+.inputicon .mic { position: absolute; right: 4px; width: 40px; height: 40px; border: 0; border-radius: 999px; background: none; color: var(--ink); display: grid; place-items: center }
+.inputicon .mic.on { background: var(--warn); color: #fff; animation: micPulse 1.3s ease-in-out infinite }
+.inputicon:has(.mic) input { padding-right: 48px }
+.inputicon:has(.mic) .clear { right: 46px }
+.inputicon:has(.mic):has(.clear) input { padding-right: 82px }
+.mic-msg { position: absolute; left: 0; right: 0; top: calc(100% + 6px); z-index: 6; background: var(--ink); color: var(--bg); font-size: 13px; font-weight: 500; line-height: 1.35; padding: 8px 12px; border-radius: var(--r-md); box-shadow: var(--shadow-2) }
+@keyframes micPulse { 0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--warn) 45%, transparent) } 50% { box-shadow: 0 0 0 8px transparent } }
+@media (prefers-reduced-motion: reduce) { .inputicon .mic.on { animation: none } }
+
+/* Leaving from an address */
+.homeaddr { display: flex; align-items: center; gap: 10px; padding: 12px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--card) }
+.homeaddr b { flex: 1; min-width: 0; font-size: 15px }
+.homeaddr svg { flex: none; color: var(--route) }
+.homeaddr .ghost { flex: none; min-height: 44px }
+.modes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px }
+.modes button { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 12px; min-height: 84px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--card); color: var(--ink); text-align: left }
+.modes button span { font-size: 14px; font-weight: 600 }
+.modes button b { font-family: var(--display); font-size: 20px; line-height: 1 }
+.modes button.on { background: var(--ink); color: var(--bg); border-color: var(--ink) }
+.tl-dot.start.arrive { background: var(--card); outline-color: var(--muted); border-width: 6px }
+.maplink { color: inherit; font-weight: 600; text-decoration: underline; white-space: nowrap }
+.maplink svg { vertical-align: -1px }
+
+/* Guidance keeps the tab bar: the map and step card stop above it */
+main.nav { height: calc(100dvh - var(--tabbar-h) - max(8px, env(safe-area-inset-bottom, 0px))); flex: none }
+main.nav .stepcard { padding-bottom: 14px }
+/* "Back to guidance" bar, above the tab bar on the other tabs */
+.resume { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(var(--tabbar-h) + 12px + env(safe-area-inset-bottom, 0px)); width: min(456px, calc(100% - 24px)); z-index: 26; display: flex; align-items: stretch; background: var(--route); color: #fff; border-radius: var(--r-lg); box-shadow: var(--shadow-2); overflow: hidden; animation: riseIn 260ms var(--ease-out) both }
+.resume-go { flex: 1; display: flex; align-items: center; gap: 12px; padding: 10px 14px; min-height: 52px; border: 0; background: none; color: inherit; text-align: left }
+.resume-go span { display: flex; flex-direction: column } .resume-go b { font-size: 15px } .resume-go small { font-size: 13px; opacity: .85 }
+.resume-x { flex: none; width: 52px; border: 0; border-left: 1px solid rgba(255,255,255,.25); background: none; color: inherit; display: grid; place-items: center }
+.assistant-step { margin: -4px 0 0; font-size: 15px; color: var(--muted); line-height: 1.4 }
+.app.has-resume main:not(.mapmode) { padding-bottom: calc(var(--tabbar-h) + 100px + env(safe-area-inset-bottom, 0px)) }

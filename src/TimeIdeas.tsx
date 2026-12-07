@@ -2,8 +2,9 @@
 // before the passenger must head to the gate, from the interview needs
 // (sit down and eat, coffee, kids, toilets, ask someone).
 import { useMemo, useState } from 'react'
-import { ChevronRight, Coffee, Info, Sandwich, ShoppingBag, Soup, Toilet, type LucideIcon } from 'lucide-react'
-import { places, walkTimes, type Lang, type Place } from './model'
+import { Accessibility, Armchair, Baby, BatteryCharging, ChevronRight, Coffee, Info, Sandwich, ShoppingBag, Sofa, Soup, Toilet, ToyBrick, type LucideIcon } from 'lucide-react'
+import { places, walkTimes, type Lang, type Place, type Zone } from './model'
+import { profile, type ProfileId } from './profile'
 import type { Pt } from './router'
 import { details, openState } from './details'
 import { useNow } from './clock'
@@ -21,15 +22,26 @@ const IDEAS: Idea[] = [
   { id: 'ideaInfo', icon: Info, tone: 'violet', pick: (p) => p.kind === 'info' },
 ]
 
-export default function TimeIdeas({ lang, boardAt, totalMin, from, gate, onPlace }: { lang: Lang; boardAt: number; totalMin: number; from: Pt; gate: Pt; onPlace: (pid: number) => void }) {
+// Ideas that only make sense for some passengers: they come first for that profile.
+const svc = (sub: string) => (p: Place) => p.kind === 'service' && p.sub === sub
+const EXTRA: Partial<Record<ProfileId, Idea[]>> = {
+  family: [{ id: 'ideaKids', icon: ToyBrick, tone: 'amber', pick: svc('kids') }, { id: 'ideaBaby', icon: Baby, tone: 'teal', pick: svc('baby') }],
+  frequent: [{ id: 'ideaLounge', icon: Sofa, tone: 'plum', pick: svc('lounge') }, { id: 'ideaCharge', icon: BatteryCharging, tone: 'teal', pick: svc('charge') }],
+  senior: [{ id: 'ideaRest', icon: Armchair, tone: 'brown', pick: svc('rest') }],
+  prm: [{ id: 'ideaAssist', icon: Accessibility, tone: 'violet', pick: svc('assist') }],
+  first: [IDEAS[5]],
+}
+const ideasFor = (id: ProfileId): Idea[] => { const first = EXTRA[id] ?? []; return [...first, ...IDEAS.filter((i) => !first.includes(i))] }
+
+export default function TimeIdeas({ lang, boardAt, totalMin, from, fromZone = 'public', gate, onPlace }: { lang: Lang; boardAt: number; totalMin: number; from: Pt; fromZone?: Zone; gate: Pt; onPlace: (pid: number) => void }) {
   const now = useNow(15000)
   const free = Math.floor((boardAt - now) / 60000) - totalMin - BUFFER_MIN
   const [what, setWhat] = useState<number | null>(null) // "what if I had…" override
   const minutes = what ?? Math.max(0, free)
-  const fromT = useMemo(() => walkTimes(from), [from])
+  const fromT = useMemo(() => walkTimes(from, fromZone), [from, fromZone])
   const gateT = useMemo(() => walkTimes(gate, 'airside'), [gate])
   const direct = useMemo(() => { let best = Infinity; for (const p of places) if (p.kind === 'gate' && Math.hypot(p.x - gate.x, p.y - gate.y) < 1) best = fromT.get(p.pid) ?? best; return isFinite(best) ? best : 0 }, [fromT, gate])
-  const list = useMemo(() => IDEAS.map((idea) => {
+  const list = useMemo(() => ideasFor(profile().id).map((idea) => {
     let best: { p: Place; detour: number; stay: number } | null = null
     for (const p of places) {
       if (!idea.pick(p)) continue

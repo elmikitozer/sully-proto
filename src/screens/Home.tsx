@@ -1,9 +1,16 @@
+import { useMemo, useState } from 'react'
 import { ArrowUpRight, Search } from 'lucide-react'
-import { flights, starts, type Flight, type Lang, type Plan } from '../model'
+import { findFlight, gates, parseHm, suggestedFlights, type CustomFlight, type Flight, type Lang, type Plan, type Position } from '../model'
+import { BOARD_BEFORE_MIN, SCHEDULE_DATE } from '../flights-data'
+import { PROFILES, type ProfileId } from '../profile'
+import { ProfileChoices, PROFILE_ICON } from '../Profile'
+import { PositionField } from '../Position'
 import { useNow } from '../clock'
 import { milestones, phaseAt, type MyTrip } from '../assistant'
-import { GateBanner, phaseText } from './MyFlight'
+import { GateBanner, phaseText, progressText } from './MyFlight'
+import type { Progress } from '../App'
 import { t } from '../i18n'
+import { VoiceButton, spokenFlight } from '../Voice'
 import { KindBadge, CAT_KEY, haptic } from '../ui'
 import type { PlaceKind } from '../model'
 
@@ -11,29 +18,52 @@ export const hhmm = (d: Date) => d.toLocaleTimeString('fr-FR', { hour: '2-digit'
 
 interface Props {
   dir: string; lang: Lang; query: string; setQuery: (q: string) => void; err: boolean
-  start: string; setStart: (s: string) => void; submit: (code?: string) => void
+  pos: Position; setStart: (s: string) => void; submit: (code?: string) => void; onCustom: (c: CustomFlight) => void
   current: Flight | null; boardAt: number | null; plan: Plan | null; trip: MyTrip | null; onAckGate: () => void; ideas: React.ReactNode; onContinue: () => void; onShortcut: (k: PlaceKind) => void
+  /** Guidance in progress for this flight: the card follows it. */ progress?: Progress | null
+  profile: ProfileId | null; onProfile: (id: ProfileId) => void; onProfileEdit: () => void; here: React.ReactNode; rewards: React.ReactNode
 }
 
-export default function Home({ dir, lang, query, setQuery, err, start, setStart, submit, current, boardAt, plan, trip, onAckGate, ideas, onContinue, onShortcut }: Props) {
+const inText = (lang: Lang, min: number) => t(lang, 'inMin', { n: min })
+
+export default function Home({ dir, lang, query, setQuery, err, pos, setStart, submit, onCustom, current, boardAt, plan, trip, progress, onAckGate, ideas, onContinue, onShortcut, profile, onProfile, onProfileEdit, here, rewards }: Props) {
   const now = useNow(5000)
   const mins = boardAt ? Math.max(0, Math.round((boardAt - now) / 60000)) : 0
   const phase = boardAt && plan ? phaseAt(now, milestones(boardAt, plan)) : null
+  // Real departures leaving in about 2, 3 and 4 hours; refreshed every minute, never a flight that has left.
+  const minute = Math.floor(now / 60000)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const next = useMemo(() => suggestedFlights(now), [minute])
+  const ProfIcon = profile ? PROFILE_ICON[profile] : null
   return (
     <main className="home screen" data-dir={dir}>
+      {here}
       <GateBanner lang={lang} trip={trip} plan={plan} onSee={onContinue} onAck={onAckGate} />
       {current && boardAt ? (
         <button className="hero" aria-label={t(lang, 'continueGate')} onClick={() => { haptic(); onContinue() }}>
-          <span className="sign-top"><b translate="no">{current.code}</b><span>{current.city[lang]}</span><span className="sign-time">{hhmm(new Date(boardAt))}</span></span>
+          <span className="sign-top"><b translate="no">{current.code}</b><span>{current.custom ? t(lang, 'yourFlight') : current.city[lang]}</span><span className="sign-time">{hhmm(new Date(boardAt))}</span></span>
           <span className="sign-main">
             <span className="sign-gate"><small>{t(lang, 'gate')}</small><b>{current.gate}</b></span>
-            <span className="sign-info"><b>{current.terminal}</b><span>{t(lang, 'boardsIn')} <b>{mins} min</b></span></span>
+            <span className="sign-info"><b>{current.terminal}</b><span>{t(lang, 'boardsIn')} <b>{inText(lang, mins).replace(/^(dans|in) /, '')}</b></span></span>
             <ArrowUpRight className="sign-arrow" size={36} strokeWidth={2.5} aria-hidden />
           </span>
-          {phase && plan && <span className={'hero-phase ' + phase}><span className="pulse" aria-hidden />{phaseText(phase, lang, current, plan, boardAt)}</span>}
+          {phase && plan && <span className={'hero-phase ' + phase}><span className="pulse" aria-hidden />{progress ? progressText(progress, lang, current, now) : phaseText(phase, lang, current, plan, boardAt)}</span>}
         </button>
       ) : (
         <h1>{t(lang, 'tagline')}</h1>
+      )}
+
+      {profile && ProfIcon ? (
+        <button className="profline" onClick={onProfileEdit}>
+          <ProfIcon size={18} aria-hidden />
+          <span><b>{t(lang, 'profileFor', { p: PROFILES[profile].label[lang] })}</b><small>{PROFILES[profile].effect[lang]}</small></span>
+          <em>{t(lang, 'change')}</em>
+        </button>
+      ) : (
+        <section className="card profcard">
+          <div><h3>{t(lang, 'profileQ')}</h3><p className="hint">{t(lang, 'profileWhy')}</p></div>
+          <ProfileChoices lang={lang} value={profile} onPick={onProfile} />
+        </section>
       )}
 
       {ideas}
@@ -43,16 +73,11 @@ export default function Home({ dir, lang, query, setQuery, err, start, setStart,
           <span className="inputicon">
             <Search size={18} aria-hidden />
             <input value={query} placeholder={t(lang, 'flightPh')} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && submit()} autoCapitalize="characters" enterKeyHint="go" name="flight" autoComplete="off" spellCheck={false} />
+            <VoiceButton lang={lang} example={t(lang, 'voiceExFlight')} onText={(text, final) => { if (!final) return setQuery(text.toUpperCase()); const code = spokenFlight(text); setQuery(code); if (findFlight(code)) submit(code) }} />
           </span>
         </label>
-        {err && <p className="err" role="alert">{t(lang, 'notFound')}</p>}
-        <label className="field">
-          <span>{t(lang, 'from')}</span>
-          <select value={start} onChange={(e) => setStart(e.target.value)}>
-            {starts.map((s) => <option key={s.id} value={s.id}>{s.label[lang]}</option>)}
-          </select>
-        </label>
-        <button className="primary" onClick={() => { haptic(); submit() }}>{t(lang, 'go')}</button>
+        <PositionField lang={lang} pos={pos} onPick={setStart} />
+        {err ? <ManualFlight lang={lang} code={query} onAdd={onCustom} /> : <button className="primary" onClick={() => { haptic(); submit() }}>{t(lang, 'go')}</button>}
       </section>
 
       <h2>{t(lang, 'needs')}</h2>
@@ -62,15 +87,48 @@ export default function Home({ dir, lang, query, setQuery, err, start, setStart,
         ))}
       </div>
 
-      <h2>{t(lang, 'demoFlights')}</h2>
-      <ul className="flights">
-        {flights.map((f) => (
+      {rewards}
+
+      <h2>{t(lang, 'nextFlights')}</h2>
+      <ul className="flights real">
+        {next.map((f) => (
           <li key={f.code}><button onClick={() => submit(f.code)}>
-            <b>{f.code}</b><span>{f.city[lang]}</span><em>{f.terminal}</em>
+            <b className="f-time">{f.dep}</b>
+            <span className="f-main"><b>{f.city[lang]}</b><small><span translate="no">{f.code}</span> · {f.airline}</small></span>
+            <em>{f.terminal}<small>{inText(lang, Math.round(f.boardInMin) + BOARD_BEFORE_MIN)}</small></em>
           </button></li>
         ))}
       </ul>
+      <p className="note">{t(lang, 'flightsNote', { d: SCHEDULE_DATE[lang] })}</p>
       <p className="note">{t(lang, 'demoNote')}</p>
     </main>
+  )
+}
+
+/** The flight is not in the programme: two things read on the boarding pass or the screens are enough. */
+function ManualFlight({ lang, code, onAdd }: { lang: Lang; code: string; onAdd: (c: CustomFlight) => void }) {
+  const [gate, setGate] = useState('')
+  const [board, setBoard] = useState('')
+  const [ns, setNs] = useState(false)
+  const g = gate.toUpperCase().replace(/\s+/g, '')
+  const gateOk = gates.some((x) => x.name === g), timeOk = parseHm(board) != null
+  const names = useMemo(() => gates.map((x) => x.name!).sort(), [])
+  return (
+    <div className="manual" role="group" aria-label={t(lang, 'manualTitle')}>
+      <p className="err" role="alert">{t(lang, 'manualTitle')}</p>
+      <p className="hint">{t(lang, 'manualHint')}</p>
+      <div className="manual-row">
+        <label className="field"><span>{t(lang, 'gate')}</span>
+          <input value={gate} onChange={(e) => setGate(e.target.value)} placeholder="B22" list="gate-list" autoCapitalize="characters" autoComplete="off" spellCheck={false} aria-invalid={!!gate && !gateOk} />
+          <datalist id="gate-list">{names.map((n) => <option key={n} value={n} />)}</datalist>
+        </label>
+        <label className="field"><span>{t(lang, 'boardingTime')}</span>
+          <input value={board} onChange={(e) => setBoard(e.target.value)} placeholder="12:45" inputMode="numeric" autoComplete="off" aria-invalid={!!board && !timeOk} />
+        </label>
+      </div>
+      {gate && !gateOk && <p className="hint warn">{t(lang, 'manualGateBad')}</p>}
+      <label className="check"><input type="checkbox" checked={ns} onChange={(e) => setNs(e.target.checked)} /> <span>{t(lang, 'manualNs')}</span></label>
+      <button className="primary" disabled={!gateOk || !timeOk || code.trim().length < 2} onClick={() => { haptic(); onAdd({ code: code.trim().toUpperCase(), gate: g, board, nonSchengen: ns }) }}>{t(lang, 'go')}</button>
+    </div>
   )
 }
