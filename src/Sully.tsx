@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 /* Sully, the beagle pilot from the logo, and the logo itself.
    The dog is cut out of the flat logo image in two layers (body, tail; see tools/brand_assets.py),
    so the tail can wag on its own. Everything else is a move of the whole dog: breathing, hops, a tilt. */
@@ -16,7 +17,19 @@ const POSES: Record<Pose, { file: string; w: number; h: number; k: number }> = {
 }
 
 /** The dog alone. `size` is the height of the sitting dog in px; other poses keep the same scale. */
-export function SullyDog({ mood = 'idle', size = 120, className = '' }: { mood?: Mood; size?: number; className?: string }) {
+export function SullyDog({ mood = 'idle', size = 120, className = '', talking = true }: { mood?: Mood; size?: number; className?: string; /** talk pose: mouth moving */ talking?: boolean }) {
+  if (mood === 'talk') return (
+    // A puppet: body, tail, jaw and waving forearm are separate layers (tools/brand_puppet.py).
+    <span className={`sully-dog puppet talk ${talking ? 'speaking' : ''} ${className}`} style={{ height: size, width: Math.round((size * 360) / 434) }} aria-hidden>
+      <span className="sd-shadow" />
+      <span className="sd-move">
+        <img className="pp-tail" src="/brand/talk-tail.webp" alt="" draggable={false} />
+        <img src="/brand/talk-body.webp" alt="" draggable={false} />
+        <img className="pp-jaw" src="/brand/talk-jaw.webp" alt="" draggable={false} />
+        <img className="pp-arm" src="/brand/talk-arm.webp" alt="" draggable={false} />
+      </span>
+    </span>
+  )
   const pose = POSES[mood as Pose]
   if (pose) {
     const h = Math.round(size * pose.k)
@@ -34,9 +47,31 @@ export function SullyDog({ mood = 'idle', size = 120, className = '' }: { mood?:
       <span className="sd-move">
         <img className="sd-tail" src="/brand/dog-tail.webp" alt="" draggable={false} />
         <img className="sd-body" src="/brand/dog-body.webp" alt="" draggable={false} />
+        <img className="sd-blink" src="/brand/dog-blink.webp" alt="" draggable={false} />
+        <img className="sd-wink" src="/brand/dog-wink.webp" alt="" draggable={false} />
       </span>
       {mood === 'think' && <span className="sd-think"><i /><i /><i /></span>}
     </span>
+  )
+}
+
+/** Sully talking: the puppet speaks while the words type out in a bubble, then waits, paw raised. */
+export function SullySays({ text, size = 110, className = '' }: { text: string; size?: number; className?: string }) {
+  const [n, setN] = useState(0)
+  useEffect(() => {
+    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    if (reduce) { setN(text.length); return }
+    setN(0)
+    let i = 0
+    const id = window.setInterval(() => { i = Math.min(text.length, i + 1); setN(i); if (i >= text.length) clearInterval(id) }, 38)
+    return () => clearInterval(id)
+  }, [text])
+  const done = n >= text.length
+  return (
+    <div className={'sully-says ' + className}>
+      <SullyDog mood="talk" size={size} talking={!done} />
+      <p className="bubble" aria-label={text}><span aria-hidden>{text.slice(0, n)}</span><span className="bubble-rest" aria-hidden>{text.slice(n)}</span></p>
+    </div>
   )
 }
 

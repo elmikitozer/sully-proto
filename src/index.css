@@ -767,6 +767,7 @@ main.nav .stepcard { padding-bottom: 14px }
 .empty-art { width: auto; height: auto; background: none; margin-top: 32px }
 .welcome { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 6px; padding: 18px 16px 20px; border-radius: var(--r-xl); background: radial-gradient(120% 90% at 50% 0%, color-mix(in srgb, var(--signal) 16%, var(--card)) 0%, var(--card) 60%); border: 1px solid var(--line) }
 .welcome h1 { font-size: 30px; margin: 6px 0 0 }
+.welcome .sully-says { width: 100% }
 .hero { position: relative; background: radial-gradient(140% 120% at 100% 0%, #1d2366 0%, var(--asphalt) 65%); border-radius: var(--r-xl); padding-right: 16px }
 .hero-dog { position: absolute; right: 12px; bottom: 6px }
 .hero .hero-phase { padding-right: 52px; min-height: 44px }
@@ -782,3 +783,27 @@ h1 { letter-spacing: -.01em } .sign-gate b { font-size: 54px } .sign-info b { fo
 .tabbar a.on::before { left: 40%; right: 40%; height: 6px; top: -4px; border-radius: 999px }
 .step-dog { position: absolute; right: 14px; top: 14px }
 .stepcard:not(.done) .stepbody { padding-right: 52px }
+
+/* Blink every few seconds, and a wink now and then (eyelids painted over the logo, tools/brand_blink.py). */
+.sd-blink, .sd-wink { opacity: 0 }
+.sd-blink { animation: sdBlink 4.3s steps(1) infinite }
+.sd-wink { animation: sdWink 11s steps(1) 2.5s infinite }
+@keyframes sdBlink { 0%, 100% { opacity: 0 } 94% { opacity: 1 } 97% { opacity: 0 } }
+@keyframes sdWink { 0%, 100% { opacity: 0 } 50% { opacity: 1 } 56% { opacity: 0 } }
+.sully-dog.sleep .sd-blink { opacity: 1; animation: none }
+/* The talking puppet: jaw chatters while speaking, the forearm waves, the tail wags. */
+.puppet .sd-move { transform-origin: 50% 100%; animation: sdTalkBob 2.4s ease-in-out infinite }
+.pp-tail { transform-origin: 18.3% 91% ; animation: ppTail 1.4s ease-in-out infinite }
+.pp-jaw { transform-origin: 60% 39.2% }
+.puppet.speaking .pp-jaw { animation: ppJaw 520ms ease-in-out infinite }
+.pp-arm { transform-origin: 84.7% 60.4%; animation: ppWave 2.6s ease-in-out infinite }
+@keyframes sdTalkBob { 0%, 100% { transform: rotate(0) } 50% { transform: rotate(-1.5deg) translateY(-1%) } }
+@keyframes ppTail { 0%, 100% { transform: rotate(-6deg) } 50% { transform: rotate(5deg) } }
+@keyframes ppJaw { 0%, 100% { transform: rotate(0) } 30% { transform: rotate(9deg) } 55% { transform: rotate(2deg) } 75% { transform: rotate(7deg) } }
+@keyframes ppWave { 0%, 50%, 100% { transform: rotate(0) } 10% { transform: rotate(-13deg) } 20% { transform: rotate(3deg) } 30% { transform: rotate(-13deg) } 40% { transform: rotate(3deg) } }
+@media (prefers-reduced-motion: reduce) { .sd-blink, .sd-wink, .puppet .sd-move, .pp-tail, .pp-jaw, .pp-arm { animation: none !important } }
+/* Speech bubble next to the talking dog. */
+.sully-says { display: flex; align-items: flex-end; gap: 10px; text-align: left }
+.bubble { position: relative; margin: 0 0 18px; flex: 1; background: var(--cream); color: var(--navy); border-radius: 20px 20px 20px 6px; padding: 12px 14px; font-family: var(--display); font-weight: 600; font-size: 19px; line-height: 1.25; box-shadow: var(--shadow-2) }
+.bubble::before { content: ''; position: absolute; left: -7px; bottom: 6px; width: 16px; height: 16px; background: var(--cream); clip-path: polygon(100% 0, 0 100%, 100% 100%) }
+.bubble-rest { visibility: hidden }
