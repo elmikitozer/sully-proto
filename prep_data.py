@@ -75,5 +75,5 @@ for l in LF:
   lifts.append({'s':l['shaft'],'l':l['level'],'x':round(x,1),'y':round(y,1),'serves':l['serves']})
 out['pois']=ded; out['lifts']=lifts
 out['proj']={'lon0':LON0,'lat0':LAT0,'mx':MX,'my':MY}
-json.dump(out,open('data.json','w'),separators=(',',':'))
-import os;print(os.path.getsize('data.json')/1e6,'MB')
+json.dump(out,open('data/floorplan.json','w'),separators=(',',':'))
+import os;print(os.path.getsize('data/floorplan.json')/1e6,'MB')
