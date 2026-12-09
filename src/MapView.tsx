@@ -129,7 +129,10 @@ export default function MapView({ level, routes, markers, dot, heading, follow, 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focus?.key])
   // In follow mode the camera is centred on the dot every frame; the state only keeps the zoom.
-  const shown: View = follow && dot ? { x: dot.x - view.w / 2, y: -dot.y - view.h / 2, w: view.w, h: view.h } : view
+  // Dragging the map lets go of the dot (look around freely); "Recentre" follows it again.
+  const [free, setFree] = useState(false)
+  const following = !!follow && !free
+  const shown: View = following && dot ? { x: dot.x - view.w / 2, y: -dot.y - view.h / 2, w: view.w, h: view.h } : view
 
   // One finger (or mouse) pans; two fingers pinch-zoom around their midpoint.
   const drag = useRef<{ x: number; y: number; v: View } | null>(null)
@@ -151,7 +154,7 @@ export default function MapView({ level, routes, markers, dot, heading, follow, 
     pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
     ;(e.currentTarget as Element).setPointerCapture?.(e.pointerId)
     if (pointers.current.size === 2) pinchStart()
-    else drag.current = { x: e.clientX, y: e.clientY, v: viewRef.current }
+    else drag.current = { x: e.clientX, y: e.clientY, v: following ? shownRef.current : viewRef.current }
   }
   const onMove = (e: React.PointerEvent) => {
     if (!pointers.current.has(e.pointerId)) return
@@ -164,7 +167,8 @@ export default function MapView({ level, routes, markers, dot, heading, follow, 
       setView({ x: p.v.x + (p.v.w - w) * p.cx, y: p.v.y + (p.v.h - h) * p.cy, w, h })
       return
     }
-    const d = drag.current; const el = svgRef.current; if (!d || !el || follow) return
+    const d = drag.current; const el = svgRef.current; if (!d || !el) return
+    if (following) { if (Math.hypot(e.clientX - d.x, e.clientY - d.y) < 6) return; setFree(true) } // a tap doesn't let go
     const r = el.getBoundingClientRect(); const s = Math.max(d.v.w / r.width, d.v.h / r.height)
     setView({ ...d.v, x: d.v.x - (e.clientX - d.x) * s, y: d.v.y - (e.clientY - d.y) * s })
   }
@@ -190,7 +194,11 @@ export default function MapView({ level, routes, markers, dot, heading, follow, 
   // Buttons glide (occasional); the wheel stays instant (fired many times per second).
   const zoomBtn = (k: number) => animateView(zoomed(viewRef.current, k), 240)
   const zoomWheel = (k: number) => setView(zoomed(viewRef.current, k))
-  const refit = () => (follow ? animateView({ ...viewRef.current, ...FOLLOW }, 240) : animateView(fit))
+  const refit = () => {
+    if (!follow) return animateView(fit)
+    setFree(false)
+    setView({ ...viewRef.current, ...FOLLOW })
+  }
   const sw = Math.max(shown.w, shown.h) / 220
   const shownRef = useRef(shown); shownRef.current = shown
   // Map units per screen pixel: pins keep a constant size on screen whatever the zoom or the frame's shape.
@@ -339,7 +347,7 @@ export default function MapView({ level, routes, markers, dot, heading, follow, 
       <div className="zoom">
         <button onClick={() => zoomBtn(0.7)} aria-label={t(lang, 'zoomIn')}><Plus size={18} /></button>
         <button onClick={() => zoomBtn(1.4)} aria-label={t(lang, 'zoomOut')}><Minus size={18} /></button>
-        <button onClick={refit} aria-label={t(lang, 'fit')}><Maximize2 size={16} /></button>
+        <button onClick={refit} aria-label={t(lang, 'fit')} className={follow && free ? 'off-track' : undefined}><Maximize2 size={16} /></button>
       </div>
     </div>
   )

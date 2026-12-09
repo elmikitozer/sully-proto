@@ -26,6 +26,8 @@
 
 * { box-sizing: border-box; }
 body { margin:0; background: var(--bg); color: var(--ink); }
+/* An app, not a web page: no pinch or double-tap zoom of the whole screen. Scrolling still works; only the map (.map, touch-action: none) zooms, with its own gestures. */
+html, body { touch-action: pan-x pan-y; -webkit-text-size-adjust: 100%; text-size-adjust: 100% }
 button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulation }
 select { background-color: var(--card); color: var(--ink) }
 .muted { color: var(--muted); font-size: 14px }
@@ -194,6 +196,7 @@ main.detail { padding: 0; gap: 0 }
 .zoom { position: absolute; right: 12px; top: 12px; display:flex; flex-direction: column; gap: 0; background: var(--card); border-radius: var(--r-md); box-shadow: var(--shadow-2); overflow: hidden }
 .zoom button { width: 44px; height: 44px; border: 0; background: none; font-size: 18px; display: grid; place-items: center }
 .zoom button + button { border-top: 1px solid var(--line) }
+.zoom button.off-track { color: var(--accent) } /* guidance map moved off the dot: tap to follow it again */
 .levels { position: absolute; left: 12px; bottom: 36px; display:flex; gap: 2px; background: var(--card); border-radius: 999px; padding: 3px; box-shadow: var(--shadow-2) }
 .levels button { border: 0; background: none; border-radius: 999px; padding: 6px 10px; font-size: 13px; font-weight: 600; color: var(--muted) }
 .levels .on { background: var(--accent); color: var(--accent-ink) }
